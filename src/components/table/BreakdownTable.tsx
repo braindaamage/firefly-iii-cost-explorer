@@ -25,7 +25,8 @@ const DIVIDER = '#2d2d2d' // separador entre filas y bloque de skeleton (mismo v
 // Matiz: como el <thead> es stacking context propio, el 4 de la esquina solo compite DENTRO
 // del thead (contra los th de periodo/Average/Total, estáticos). Hacia fuera la esquina
 // hereda el 3 del grupo; no es la aritmética plana que sugería la previsión anterior.
-// Toda la escala queda por debajo del 10 que usan DashboardPage y RatesSidecarSection.
+// Toda la escala queda por debajo del 10 que usan DashboardPage y RatesSidecarSection, y del
+// 20 del tooltip de SpendingTrendChart (que desborda sobre esta tabla y debe pintarse encima).
 const Z_STICKY_COL = 2
 const Z_STICKY_HEADER = 3
 const Z_STICKY_CORNER = 4
