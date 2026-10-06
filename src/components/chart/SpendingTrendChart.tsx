@@ -16,6 +16,12 @@ import type { ForecastOverlayPoint } from '../../lib/forecast-overlay'
 /** Shared with <ForecastOverlay> so ghost bars match actual bar inset. */
 const BAR_CATEGORY_GAP = 8
 
+// Con muchas categorías el tooltip es más alto que el chart y desborda sobre la
+// BreakdownTable, cuyo <thead> (3) y primera columna congelada (2) llevan z-index en el
+// stacking context raíz: sin z-index propio el tooltip quedaba debajo. 20 gana a la tabla
+// y al overlay de refetch (10) y queda por debajo del TransactionDrawer (999/1000).
+const TOOLTIP_Z_INDEX = 20
+
 interface SpendingTrendChartProps {
   data: ChartDataPoint[]
   series: SeriesData[]
@@ -55,6 +61,9 @@ function CustomTooltip({ active, payload, label, currencyCode, forecastOverlay }
 
   const total = payload.reduce((sum, p) => sum + (p.value || 0), 0)
   const forecastValue = forecastOverlay?.find((p) => p.periodLabel === label)?.value ?? 0
+  // Solo las categorías con importe en el periodo: las de 0 alargaban el tooltip sin aportar.
+  // El total se calcula antes, sobre el payload completo, así que no cambia.
+  const visibleEntries = payload.filter((p) => (p.value || 0) !== 0)
 
   return (
     <div
@@ -76,7 +85,7 @@ function CustomTooltip({ active, payload, label, currencyCode, forecastOverlay }
       >
         {label}
       </div>
-      {payload.map((entry) => (
+      {visibleEntries.map((entry) => (
         <div
           key={entry.name}
           style={{
@@ -223,6 +232,7 @@ export function SpendingTrendChart({
             width={60}
           />
           <Tooltip
+            wrapperStyle={{ zIndex: TOOLTIP_Z_INDEX }}
             content={({ active, payload, label }) => (
               <CustomTooltip
                 active={active}
@@ -253,4 +263,4 @@ export function SpendingTrendChart({
   )
 }
 
-export { accumulateData }
+export { accumulateData, CustomTooltip, TOOLTIP_Z_INDEX }
