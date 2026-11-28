@@ -6,6 +6,8 @@ export interface Account {
   name: string
   active: boolean
   type: string
+  /** Asset role from Firefly (e.g. defaultAsset, savingAsset, ccAsset); null for liabilities */
+  accountRole: string | null
   currentBalance: number
   currencyCode: string
   currencySymbol: string
@@ -39,6 +41,7 @@ export async function fetchAssetAndLiabilityAccountBalances(
     name: item.attributes.name,
     active: item.attributes.active,
     type: item.attributes.type,
+    accountRole: item.attributes.account_role ?? null,
     currentBalance: parseFloat(item.attributes.current_balance),
     currencyCode: item.attributes.currency_code,
     currencySymbol: item.attributes.currency_symbol,

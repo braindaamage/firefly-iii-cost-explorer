@@ -17,6 +17,7 @@ function makeAccount(overrides: Partial<Account> = {}): Account {
     name: 'Checking',
     active: true,
     type: 'asset',
+    accountRole: 'defaultAsset',
     currentBalance: 1000,
     currencyCode: 'EUR',
     currencySymbol: '€',
@@ -412,15 +413,15 @@ describe('AccountBalancePanel — account cards', () => {
     expect(screen.queryByTestId('account-group-liabilities')).not.toBeInTheDocument()
   })
 
-  it('renders assets and liabilities in separate rows, assets first', () => {
+  it('renders income accounts and liabilities in separate rows, income first', () => {
     const both: Account[] = [
       makeAccount({ id: '1', name: 'Loan', type: 'liabilities', currentBalance: -1000, pcCurrentBalance: -1000 }),
       makeAccount({ id: '2', name: 'Bank', currentBalance: 500, pcCurrentBalance: 500 }),
     ]
     render(<AccountBalancePanel netWorth={OK} accounts={both} />)
-    const assets = screen.getByTestId('account-group-assets')
+    const assets = screen.getByTestId('account-group-income')
     const liabilities = screen.getByTestId('account-group-liabilities')
-    expect(screen.getByTestId('account-group-label-assets')).toHaveTextContent('Assets')
+    expect(screen.getByTestId('account-group-label-income')).toHaveTextContent('Income accounts')
     expect(screen.getByTestId('account-group-label-liabilities')).toHaveTextContent('Liabilities')
     expect(assets).toHaveTextContent('Bank')
     expect(assets).not.toHaveTextContent('Loan')
@@ -439,13 +440,49 @@ describe('AccountBalancePanel — account cards', () => {
     expect(names).toEqual(['Mortgage', 'Custody', 'Small Loan'])
   })
 
-  it('does not render the assets row when only liabilities have balance', () => {
+  it('does not render the income row when only liabilities have balance', () => {
     const onlyDebt: Account[] = [
       makeAccount({ id: '1', name: 'Loan', type: 'liabilities', currentBalance: -1000, pcCurrentBalance: -1000 }),
     ]
     render(<AccountBalancePanel netWorth={OK} accounts={onlyDebt} />)
-    expect(screen.queryByTestId('account-group-assets')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('account-group-income')).not.toBeInTheDocument()
     expect(screen.getByTestId('account-group-liabilities')).toBeInTheDocument()
+  })
+
+  it('renders credit cards (ccAsset) in their own row between income and liabilities', () => {
+    const all: Account[] = [
+      makeAccount({ id: '1', name: 'Loan', type: 'liabilities', accountRole: null, currentBalance: -1000, pcCurrentBalance: -1000 }),
+      makeAccount({ id: '2', name: 'Visa', accountRole: 'ccAsset', currentBalance: -200, pcCurrentBalance: -200 }),
+      makeAccount({ id: '3', name: 'Bank', accountRole: 'defaultAsset', currentBalance: 500, pcCurrentBalance: 500 }),
+      makeAccount({ id: '4', name: 'Savings', accountRole: 'savingAsset', currentBalance: 900, pcCurrentBalance: 900 }),
+      makeAccount({ id: '5', name: 'Wallet', accountRole: 'cashWalletAsset', currentBalance: 20, pcCurrentBalance: 20 }),
+    ]
+    render(<AccountBalancePanel netWorth={OK} accounts={all} />)
+    const income = screen.getByTestId('account-group-income')
+    const cards = screen.getByTestId('account-group-credit-cards')
+    const liabilities = screen.getByTestId('account-group-liabilities')
+    expect(screen.getByTestId('account-group-label-credit-cards')).toHaveTextContent('Credit cards')
+    expect(cards).toHaveTextContent('Visa')
+    expect(income).not.toHaveTextContent('Visa')
+    expect(income).toHaveTextContent('Savings')
+    expect(income).toHaveTextContent('Wallet')
+    expect(income.compareDocumentPosition(cards) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(cards.compareDocumentPosition(liabilities) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const names = screen.getAllByTestId('account-name').map((el) => el.textContent)
+    expect(names).toEqual(['Savings', 'Bank', 'Wallet', 'Visa', 'Loan'])
+  })
+
+  it('credit cards are sorted by debt desc and zero-balance cards stay visible', () => {
+    const cards: Account[] = [
+      makeAccount({ id: '1', name: 'Paid Card', accountRole: 'ccAsset', currentBalance: 0, pcCurrentBalance: 0 }),
+      makeAccount({ id: '2', name: 'Small Debt', accountRole: 'ccAsset', currentBalance: -50, pcCurrentBalance: -50 }),
+      makeAccount({ id: '3', name: 'Big Debt', accountRole: 'ccAsset', currentBalance: -5000, pcCurrentBalance: -4.9, currencyCode: 'CLP', currencySymbol: '$', currencyDecimalPlaces: 0 }),
+      makeAccount({ id: '4', name: 'Mid Debt', accountRole: 'ccAsset', currentBalance: -300, pcCurrentBalance: -300 }),
+    ]
+    render(<AccountBalancePanel netWorth={OK} accounts={cards} />)
+    const names = screen.getAllByTestId('account-name').map((el) => el.textContent)
+    expect(names).toEqual(['Mid Debt', 'Small Debt', 'Big Debt', 'Paid Card'])
+    expect(screen.queryByTestId('account-group-income')).not.toBeInTheDocument()
   })
 
   it('inactive accounts are not rendered as cards', () => {
