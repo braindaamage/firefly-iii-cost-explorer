@@ -386,17 +386,24 @@ export function AccountBalancePanel({ netWorth, accounts }: AccountBalancePanelP
 
   const cardPadding = breakpoint === 'mobile' ? '10px 12px' : '12px 16px'
 
-  const sortedAccounts = useMemo(() => {
-    const active = accounts.filter((a) => a.active)
-    const byCurrency = new Map<string, Account[]>()
-    active.forEach((acc) => {
-      const group = byCurrency.get(acc.currencyCode) ?? []
-      group.push(acc)
-      byCurrency.set(acc.currencyCode, group)
-    })
-    return Array.from(byCurrency.values()).flatMap((group) =>
-      group.sort((a, b) => b.currentBalance - a.currentBalance)
+  const accountGroups = useMemo(() => {
+    // Hide inactive accounts and paid-off liabilities (balance 0); zero-balance assets stay visible.
+    // Sort in primary currency when available so mixed currencies compare correctly.
+    const visible = accounts.filter(
+      (a) => a.active && !(a.type === 'liabilities' && a.currentBalance === 0)
     )
+    const sortKey = (a: Account) => a.pcCurrentBalance ?? a.currentBalance
+    const assets = visible
+      .filter((a) => a.type !== 'liabilities')
+      .sort((a, b) => sortKey(b) - sortKey(a))
+    // Firefly stores debt as negative balances: most negative = biggest debt first
+    const liabilities = visible
+      .filter((a) => a.type === 'liabilities')
+      .sort((a, b) => sortKey(a) - sortKey(b))
+    return [
+      { key: 'assets', label: 'Assets', accounts: assets },
+      { key: 'liabilities', label: 'Liabilities', accounts: liabilities },
+    ].filter((g) => g.accounts.length > 0)
   }, [accounts])
 
   if (netWorth.status === 'loading') return <SkeletonPanel breakpoint={breakpoint} />
@@ -448,51 +455,68 @@ export function AccountBalancePanel({ netWorth, accounts }: AccountBalancePanelP
       {netWorth.status === 'unavailable' && <UnavailableBanner />}
 
       {/* Account cards */}
-      {sortedAccounts.length > 0 && (
-        <div style={cardsStyle}>
-          {sortedAccounts.map((acc) => (
-            <div
-              key={acc.id}
-              data-testid="account-card"
-              style={{
-                backgroundColor: '#121212',
-                border: '1px solid #3c4043',
-                borderRadius: '6px',
-                padding: cardPadding,
-                flexShrink: 0,
-                minWidth: breakpoint === 'desktop' ? '140px' : undefined,
-              }}
-            >
+      {accountGroups.map((group) => (
+        <div
+          key={group.key}
+          data-testid={`account-group-${group.key}`}
+          style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}
+        >
+          <div
+            data-testid={`account-group-label-${group.key}`}
+            style={{
+              fontFamily: "'Roboto', sans-serif",
+              color: '#9aa0a6',
+              fontSize: '12px',
+              fontWeight: 500,
+            }}
+          >
+            {group.label}
+          </div>
+          <div style={cardsStyle}>
+            {group.accounts.map((acc) => (
               <div
-                data-testid="account-name"
+                key={acc.id}
+                data-testid="account-card"
                 style={{
-                  fontFamily: "'Roboto', sans-serif",
-                  color: '#9aa0a6',
-                  fontSize: '12px',
-                  fontWeight: 500,
-                  marginBottom: '4px',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
+                  backgroundColor: '#121212',
+                  border: '1px solid #3c4043',
+                  borderRadius: '6px',
+                  padding: cardPadding,
+                  flexShrink: 0,
+                  minWidth: breakpoint === 'desktop' ? '140px' : undefined,
                 }}
               >
-                {acc.name}
+                <div
+                  data-testid="account-name"
+                  style={{
+                    fontFamily: "'Roboto', sans-serif",
+                    color: '#9aa0a6',
+                    fontSize: '12px',
+                    fontWeight: 500,
+                    marginBottom: '4px',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
+                  {acc.name}
+                </div>
+                <div
+                  data-testid={`account-balance-${acc.id}`}
+                  style={{
+                    fontFamily: "'Roboto', sans-serif",
+                    color: acc.currentBalance < 0 ? '#f28b82' : '#e8eaed',
+                    fontSize: balanceFontSize,
+                    fontWeight: 500,
+                  }}
+                >
+                  {formatCurrency(acc.currentBalance, acc.currencyCode, acc.currencyDecimalPlaces)}
+                </div>
               </div>
-              <div
-                data-testid={`account-balance-${acc.id}`}
-                style={{
-                  fontFamily: "'Roboto', sans-serif",
-                  color: acc.currentBalance < 0 ? '#f28b82' : '#e8eaed',
-                  fontSize: balanceFontSize,
-                  fontWeight: 500,
-                }}
-              >
-                {formatCurrency(acc.currentBalance, acc.currencyCode, acc.currencyDecimalPlaces)}
-              </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
-      )}
+      ))}
     </div>
   )
 }
