@@ -387,21 +387,24 @@ export function AccountBalancePanel({ netWorth, accounts }: AccountBalancePanelP
   const cardPadding = breakpoint === 'mobile' ? '10px 12px' : '12px 16px'
 
   const accountGroups = useMemo(() => {
-    // Hide inactive accounts and paid-off liabilities (balance 0); zero-balance assets stay visible.
+    // Hide inactive accounts and paid-off liabilities (balance 0); zero-balance assets
+    // (including credit cards) stay visible.
     // Sort in primary currency when available so mixed currencies compare correctly.
     const visible = accounts.filter(
       (a) => a.active && !(a.type === 'liabilities' && a.currentBalance === 0)
     )
     const sortKey = (a: Account) => a.pcCurrentBalance ?? a.currentBalance
-    const assets = visible
-      .filter((a) => a.type !== 'liabilities')
-      .sort((a, b) => sortKey(b) - sortKey(a))
+    const isLiability = (a: Account) => a.type === 'liabilities'
+    const isCreditCard = (a: Account) => !isLiability(a) && a.accountRole === 'ccAsset'
+    const byBalanceDesc = (a: Account, b: Account) => sortKey(b) - sortKey(a)
     // Firefly stores debt as negative balances: most negative = biggest debt first
-    const liabilities = visible
-      .filter((a) => a.type === 'liabilities')
-      .sort((a, b) => sortKey(a) - sortKey(b))
+    const byDebtDesc = (a: Account, b: Account) => sortKey(a) - sortKey(b)
+    const income = visible.filter((a) => !isLiability(a) && !isCreditCard(a)).sort(byBalanceDesc)
+    const creditCards = visible.filter(isCreditCard).sort(byDebtDesc)
+    const liabilities = visible.filter(isLiability).sort(byDebtDesc)
     return [
-      { key: 'assets', label: 'Assets', accounts: assets },
+      { key: 'income', label: 'Income accounts', accounts: income },
+      { key: 'credit-cards', label: 'Credit cards', accounts: creditCards },
       { key: 'liabilities', label: 'Liabilities', accounts: liabilities },
     ].filter((g) => g.accounts.length > 0)
   }, [accounts])

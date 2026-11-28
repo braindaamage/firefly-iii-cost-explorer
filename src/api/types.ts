@@ -35,6 +35,7 @@ export interface AccountRaw {
     name: string
     active: boolean
     type: string
+    account_role?: string | null
     currency_code: string
     currency_symbol: string
     currency_decimal_places: number

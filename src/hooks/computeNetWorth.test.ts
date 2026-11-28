@@ -12,6 +12,7 @@ function makeAccount(overrides: Partial<Account> = {}): Account {
     name: 'Checking',
     active: true,
     type: 'asset',
+    accountRole: 'defaultAsset',
     currentBalance: 1000,
     currencyCode: 'EUR',
     currencySymbol: '€',

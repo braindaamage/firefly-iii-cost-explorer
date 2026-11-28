@@ -110,6 +110,14 @@ describe('fetchAssetAndLiabilityAccountBalances', () => {
 
   const emptyPage = mockPaginatedResponse([])
 
+  it('maps account_role to accountRole (null when absent)', async () => {
+    const cc: AccountRaw = { ...baseAssetRaw, id: '2', attributes: { ...baseAssetRaw.attributes, account_role: 'ccAsset' } }
+    const loan: AccountRaw = { ...baseAssetRaw, id: '3', attributes: { ...baseAssetRaw.attributes, type: 'liabilities', account_role: null } }
+    mockFetchOkDouble(mockPaginatedResponse([baseAssetRaw, cc]), mockPaginatedResponse([loan]))
+    const result = await fetchAssetAndLiabilityAccountBalances(BASE_URL, TOKEN)
+    expect(result.map((a) => a.accountRole)).toEqual([null, 'ccAsset', null])
+  })
+
   it('makes parallel calls to type=asset and type=liabilities', async () => {
     mockFetchOkDouble(mockPaginatedResponse([baseAssetRaw]), emptyPage)
     await fetchAssetAndLiabilityAccountBalances(BASE_URL, TOKEN)
