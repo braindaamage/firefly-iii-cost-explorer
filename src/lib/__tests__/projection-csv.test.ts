@@ -13,11 +13,12 @@ describe('buildProjectionCSV', () => {
     expect(lines).toContain('Planned payments,1500.00,1500.00,0.00,2000.00,500.00')
     expect(lines).toContain('  Renta M100,1500.00,1500.00,0.00,1500.00,500.00')
     expect(lines.some((l) => l.includes('Food'))).toBe(false)
-    expect(lines.slice(-4)).toEqual([
+    expect(lines.slice(-5)).toEqual([
       'Outflow,1950.00,2000.00,150.00,3280.00,1180.00',
       'Net,1050.00,1000.00,-150.00,-280.00,1820.00',
       'Balance,,,850.00,570.00,-1250.00',
       'Min. before income,,,800.00,-50.00,300.00',
+      'Cash before income,,,900.00,-20.00,500.00',
     ])
   })
 
@@ -25,7 +26,7 @@ describe('buildProjectionCSV', () => {
     const csv = buildProjectionCSV(RESULT, new Set(['income', 'variable', 'bills', 'payments']))
     expect(csv).toContain('  Food,400.00,450.00,100.00,400.00,400.00')
     expect(csv).toContain('  Netflix,50.00,50.00,50.00,80.00,80.00')
-    expect(csv.split('\r\n')).toHaveLength(1 + 4 + 1 + 2 + 1 + 2 + 4)
+    expect(csv.split('\r\n')).toHaveLength(1 + 4 + 1 + 2 + 1 + 2 + 4 + 1)
   })
 
   it('includes the account rows, indented, when Balance is expanded', () => {
@@ -40,6 +41,7 @@ describe('buildProjectionCSV', () => {
       '    ↳ Installments pending,,,300.00,300.00,250.00',
       '  Unassigned,,,10.00,10.00,10.00',
       'Min. before income,,,800.00,-50.00,300.00',
+      'Cash before income,,,900.00,-20.00,500.00',
     ])
     expect(buildProjectionCSV(RESULT, new Set(['payments'])).split('\r\n')).not.toContain('  Checking,,,900.00,1500.00,-200.00')
   })
@@ -59,6 +61,7 @@ describe('buildProjectionCSV', () => {
       '  Dollar savings,,,460.00,460.00,460.00',
       '  Visa,,,-400.00,-420.00,-400.00',
       '  Unassigned,,,10.00,10.00,10.00',
+      'Cash before income,,,900.00,-20.00,500.00',
     ])
   })
 })
