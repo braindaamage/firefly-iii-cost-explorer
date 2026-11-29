@@ -187,10 +187,10 @@ describe('CashflowProjectionCard', () => {
     expect(meta).toContain('Starting balance')
   })
 
-  it('shows debts with payoff month or "Beyond horizon"', () => {
+  it('does not render the Debts section', () => {
     renderCard(makeProjection())
-    expect(within(screen.getByTestId('debt-d1')).getByText('Paid off: Jan 27')).toBeInTheDocument()
-    expect(within(screen.getByTestId('debt-d2')).getByText('Beyond horizon')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Debts' })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('debt-d1')).not.toBeInTheDocument()
   })
 
   it('lists account needs only for future months in the horizon', () => {
@@ -199,6 +199,22 @@ describe('CashflowProjectionCard', () => {
     expect(section.textContent).toContain('BBVA Negocios needs')
     expect(section.textContent).toContain('before 2026-12-21')
     expect(section.textContent).not.toContain('2026-10-05')
+  })
+
+  it('shows account needs of the current and next month only, and hides the section otherwise', () => {
+    const need = (month: string, name: string) => ({ accountId: name, accountName: name, month, amount: 10, earliestDate: `${month}-20` })
+    const result = {
+      ...RESULT,
+      accountNeeds: [need('2026-11', 'Alpha'), need('2026-12', 'Beta'), need('2027-01', 'Gamma')],
+    }
+    const { unmount } = renderCard(makeProjection({ result }))
+    const section = screen.getByRole('region', { name: 'Account needs' })
+    expect(section.textContent).toContain('Alpha needs')
+    expect(section.textContent).toContain('Beta needs')
+    expect(section.textContent).not.toContain('Gamma')
+    unmount()
+    renderCard(makeProjection({ result: { ...RESULT, accountNeeds: [need('2027-01', 'Gamma')] } }))
+    expect(screen.queryByRole('region', { name: 'Account needs' })).not.toBeInTheDocument()
   })
 
   it('renders warnings as chips', () => {
@@ -581,19 +597,62 @@ describe('CashflowProjectionCard', () => {
       expect(chip).not.toHaveTextContent('Jan 27')
     })
 
-    it('toggles the projected transfers list, closed by default', async () => {
+    it('toggles the projected transfers table, closed by default', async () => {
       const user = userEvent.setup()
       renderCard(makeProjection())
       expect(screen.queryByTestId('account-transfers')).not.toBeInTheDocument()
-      await user.click(screen.getByRole('button', { name: /Projected transfers \(2\)/ }))
-      const list = screen.getByTestId('account-transfers')
-      expect(list).toHaveTextContent('2026-12-05')
-      expect(list).toHaveTextContent('Checking → Visa')
-      expect(list).toHaveTextContent('card payment')
-      expect(list).toHaveTextContent('Dollar savings → Checking')
-      expect(list).toHaveTextContent('allocation')
+      await user.click(screen.getByRole('button', { name: /Projected transfers/ }))
+      const table = screen.getByTestId('account-transfers')
+      expect(table).toHaveTextContent('Card payments')
+      expect(table).toHaveTextContent('Checking → Visa')
+      expect(table).toHaveTextContent('Allocation')
+      expect(table).toHaveTextContent('Dollar savings → Checking')
       await user.click(screen.getByRole('button', { name: /Projected transfers/ }))
       expect(screen.queryByTestId('account-transfers')).not.toBeInTheDocument()
+    })
+
+    it('groups routes by reason in order and shows one cell per month with the day', async () => {
+      const user = userEvent.setup()
+      renderCard(makeProjection())
+      await user.click(screen.getByRole('button', { name: /Projected transfers/ }))
+      const table = screen.getByTestId('account-transfers')
+      const groups = within(table).getAllByTestId(/^transfers-group-/).map((g) => g.textContent)
+      expect(groups).toEqual(['Card payments', 'Allocation'])
+      const card = screen.getByTestId('transfers-route-cardPayment-1>3')
+      const cells = within(card).getAllByRole('cell')
+      expect(cells).toHaveLength(3)
+      expect(cells[0]).toHaveTextContent('–')
+      expect(cells[1].textContent).toMatch(/400.* · 05$/)
+      expect(cells[2]).toHaveTextContent('–')
+      const alloc = within(screen.getByTestId('transfers-route-allocation-2>1')).getAllByRole('cell')
+      expect(alloc[2].textContent).toMatch(/200.* · 20$/)
+    })
+
+    it('sums several transfers of a route in a month, with +N and a tooltip', async () => {
+      const user = userEvent.setup()
+      const base = RESULT.accountBalances!
+      const result = {
+        ...RESULT,
+        accountBalances: {
+          ...base,
+          transfers: [
+            { date: '2026-12-05', fromId: '1', toId: '3', amountPrimary: 100, reason: 'fund' as const },
+            { date: '2026-12-19', fromId: '1', toId: '3', amountPrimary: 50, reason: 'fund' as const },
+            { date: '2026-12-26', fromId: '1', toId: '3', amountPrimary: 25, reason: 'fund' as const },
+          ],
+        },
+      }
+      renderCard(makeProjection({ result }))
+      await user.click(screen.getByRole('button', { name: /Projected transfers/ }))
+      const groups = screen.getAllByTestId(/^transfers-group-/).map((g) => g.textContent)
+      expect(groups).toEqual(['To fund'])
+      const cell = within(screen.getByTestId('transfers-route-fund-1>3')).getAllByTestId('transfers-cell')[0]
+      expect(cell.textContent).toMatch(/175.* · 05 \+2$/)
+      const title = cell.getAttribute('title')!
+      expect(title).toContain('2026-12-05')
+      expect(title).toContain('2026-12-19')
+      expect(title).toContain('2026-12-26')
+      expect(title).toMatch(/50/)
     })
 
     it('hides the transfers toggle when there are none', () => {
@@ -618,25 +677,25 @@ describe('CashflowProjectionCard', () => {
     })
   })
 
-  describe('milestones line', () => {
-    const line = () => screen.getByTestId('projection-milestones')
+  describe('milestones list', () => {
+    const block = () => screen.getByTestId('projection-milestones')
+    const row = (label: string) =>
+      within(block()).getAllByTestId('projection-milestone').find((r) => r.textContent?.startsWith(label))!
+    const value = (label: string) => within(row(label)).getByTestId('projection-milestone-value')
 
-    it('renders each segment', () => {
+    it('renders a titled list with one row per item', () => {
       renderCard(makeProjection())
-      const text = line().textContent ?? ''
-      expect(text).toContain('Milestones:')
-      expect(text).toContain('Car loan → Dec 26')
-      expect(text).toContain('Cash ≥ 0 from Dec 26')
-      expect(text).toContain('Worst cash')
-      expect(text).toContain('(Dec 26)')
-      expect(text).toContain('Avg surplus after debts +')
-      expect(text).toContain('/mo (2 mo)')
-      expect(text).toContain(' · ')
+      expect(block()).toHaveTextContent('Milestones')
+      expect(within(block()).getAllByTestId('projection-milestone')).toHaveLength(5)
+      expect(value('Car loan')).toHaveTextContent(/^Dec 26$/)
+      expect(value('Cash ≥ 0 from')).toHaveTextContent(/^Dec 26$/)
+      expect(value('Worst cash before income').textContent).toMatch(/20.* \(Dec 26\)$/)
+      expect(value('Avg surplus after debts').textContent).toMatch(/^\+.*350.*\/mo \(2 mo\)$/)
     })
 
     it('shows beyond-horizon debts with the last month', () => {
       renderCard(makeProjection())
-      expect(line()).toHaveTextContent('Mortgage → beyond Jan 27')
+      expect(value('Mortgage')).toHaveTextContent('beyond Jan 27')
     })
 
     it('shows the null cases in red where applicable', () => {
@@ -645,22 +704,17 @@ describe('CashflowProjectionCard', () => {
         milestones: { ...RESULT.milestones, cashPositiveFrom: null, savings: null },
       }
       renderCard(makeProjection({ result }))
-      expect(line()).toHaveTextContent('Cash ≥ 0: not within horizon')
-      expect(line()).toHaveTextContent('no debt-free months in horizon')
-      const segs = within(line()).getAllByTestId('projection-milestone')
-      const cash = segs.find((s) => s.textContent?.startsWith('Cash'))!
-      const worst = segs.find((s) => s.textContent?.startsWith('Worst'))!
-      const ok = segs.find((s) => s.textContent?.startsWith('Car loan'))!
-      expect(cash.style.color).not.toBe('')
-      expect(worst.style.color).not.toBe('')
-      expect(ok.style.color).toBe('')
+      expect(value('Cash ≥ 0 from')).toHaveTextContent('not within horizon')
+      expect(value('Avg surplus after debts')).toHaveTextContent('no debt-free months in horizon')
+      expect(value('Cash ≥ 0 from').style.color).toBe('rgb(242, 139, 130)')
+      expect(value('Worst cash before income').style.color).toBe('rgb(242, 139, 130)')
+      expect(value('Car loan').style.color).not.toBe('rgb(242, 139, 130)')
     })
 
     it('keeps a positive worst cash uncoloured', () => {
       const result = { ...RESULT, milestones: { ...RESULT.milestones, worstCash: { value: 100, month: '2026-11' } } }
       renderCard(makeProjection({ result }))
-      const worst = within(line()).getAllByTestId('projection-milestone').find((s) => s.textContent?.startsWith('Worst'))!
-      expect(worst.style.color).toBe('')
+      expect(value('Worst cash before income').style.color).not.toBe('rgb(242, 139, 130)')
     })
 
     it('is hidden when milestones is missing', () => {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import type { Cell, CashflowConfig, ProjectionResult, RangeMode } from 'firefly-cashflow-engine'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import type { UseProjectionResult } from '../../hooks/useProjection'
@@ -499,22 +499,131 @@ function ProjectionLegend() {
 
 // ─── Balance breakdown notes (under the table) ────────────────────────────────
 
-const REASON_LABELS = {
-  cardPayment: 'card payment',
-  allocation: 'allocation',
-  fund: 'to fund',
-  cover: 'cover',
-  autoTopUp: 'auto top-up',
-  surplus: 'surplus',
-} as const
+type TransferReason = NonNullable<ProjectionResult['accountBalances']>['transfers'][number]['reason']
+
+const REASON_GROUPS: { reason: TransferReason; label: string }[] = [
+  { reason: 'cardPayment', label: 'Card payments' },
+  { reason: 'allocation', label: 'Allocation' },
+  { reason: 'fund', label: 'To fund' },
+  { reason: 'cover', label: 'Cover' },
+  { reason: 'autoTopUp', label: 'Auto top-up' },
+  { reason: 'surplus', label: 'Surplus' },
+]
+
+interface RouteRow {
+  key: string
+  label: string
+  /** Transfers of this route per projection month. */
+  perMonth: { date: string; amount: number }[][]
+}
+
+/** Month-by-month table of the projected transfers: routes grouped by reason, one cell per month. */
+function TransfersTable({ result, nameOf }: { result: ProjectionResult; nameOf: (id: string) => string }) {
+  const transfers = result.accountBalances!.transfers
+  const { code, decimalPlaces } = result.currency
+  const fmt = (n: number) => formatCurrency(n, code, decimalPlaces)
+  const labels = columnLabels(result.months)
+  const groups = REASON_GROUPS.map(({ reason, label }) => {
+    const routes = new Map<string, RouteRow>()
+    for (const t of transfers) {
+      if (t.reason !== reason) continue
+      const mi = result.months.indexOf(t.date.slice(0, 7))
+      if (mi < 0) continue
+      const key = `${t.fromId}>${t.toId}`
+      let route = routes.get(key)
+      if (!route) {
+        route = { key, label: `${nameOf(t.fromId)} → ${nameOf(t.toId)}`, perMonth: result.months.map(() => []) }
+        routes.set(key, route)
+      }
+      route.perMonth[mi].push({ date: t.date, amount: t.amountPrimary })
+    }
+    return { reason, label, routes: [...routes.values()] }
+  }).filter((g) => g.routes.length > 0)
+
+  const headStyle: React.CSSProperties = { padding: '6px 10px', textAlign: 'right', color: '#9aa0a6', fontWeight: 500, whiteSpace: 'nowrap' }
+  const stickyBase: React.CSSProperties = {
+    position: 'sticky',
+    left: 0,
+    zIndex: 1,
+    backgroundColor: '#1e1e1e',
+    padding: '6px 10px',
+    textAlign: 'left',
+    whiteSpace: 'nowrap',
+    minWidth: '170px',
+    borderRight: '1px solid #3c4043',
+  }
+
+  return (
+    <div data-testid="account-transfers" style={{ overflowX: 'auto', border: '1px solid #3c4043', borderRadius: '6px', marginTop: '6px' }}>
+      <table style={{ borderCollapse: 'collapse', fontSize: '13px', fontFamily, width: '100%' }}>
+        <thead>
+          <tr style={{ borderBottom: '1px solid #3c4043' }}>
+            <th scope="col" style={{ ...stickyBase, color: '#9aa0a6', fontWeight: 500 }}>
+              {code}
+            </th>
+            {labels.map((l, i) => (
+              <th key={result.months[i]} scope="col" style={headStyle}>
+                {i === 0 ? monthLabel(result.months[0]) : l}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {groups.map((g) => (
+            <Fragment key={g.reason}>
+              <tr data-testid={`transfers-group-${g.reason}`} style={{ backgroundColor: BALANCE_BG }}>
+                <th scope="rowgroup" colSpan={result.months.length + 1} style={{ ...stickyBase, backgroundColor: BALANCE_BG, color: '#e8eaed', fontWeight: 500, borderRight: 'none' }}>
+                  {g.label}
+                </th>
+              </tr>
+              {g.routes.map((r) => (
+                <tr key={`${g.reason}-${r.key}`} data-testid={`transfers-route-${g.reason}-${r.key}`}>
+                  <th scope="row" style={{ ...stickyBase, color: '#bdc1c6', fontWeight: 400, paddingLeft: '26px' }}>
+                    {r.label}
+                  </th>
+                  {r.perMonth.map((items, i) => {
+                    const cellStyle: React.CSSProperties = { padding: '6px 10px', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', color: '#bdc1c6' }
+                    if (items.length === 0) {
+                      return (
+                        <td key={result.months[i]} style={{ ...cellStyle, color: '#9aa0a6' }}>
+                          –
+                        </td>
+                      )
+                    }
+                    const sorted = [...items].sort((x, y) => x.date.localeCompare(y.date))
+                    const total = sorted.reduce((sum, t) => sum + t.amount, 0)
+                    const multi = sorted.length > 1
+                    return (
+                      <td
+                        key={result.months[i]}
+                        data-testid="transfers-cell"
+                        title={multi ? sorted.map((t) => `${t.date}: ${fmt(t.amount)}`).join('\n') : undefined}
+                        style={multi ? { ...cellStyle, cursor: 'help' } : cellStyle}
+                      >
+                        {fmt(total)}
+                        <span style={{ color: '#9aa0a6', fontSize: '12px' }}>
+                          {' · '}
+                          {sorted[0].date.slice(8, 10)}
+                          {multi ? ` +${sorted.length - 1}` : ''}
+                        </span>
+                      </td>
+                    )
+                  })}
+                </tr>
+              ))}
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
 
 function BalanceNotes({ result }: { result: ProjectionResult }) {
   const balances = result.accountBalances
   const [showTransfers, setShowTransfers] = useState(false)
   if (!balances || balances.rows.length === 0) return null
 
-  const { code, decimalPlaces } = result.currency
-  const primary = (n: number) => formatCurrency(n, code, decimalPlaces)
   const names = new Map(balances.rows.map((r) => [r.id, r.name]))
   const nameOf = (id: string) => names.get(id) ?? id
   const mismatched = result.months.filter((_, i) => Math.abs(balances.check[i] ?? 0) >= 0.005)
@@ -547,70 +656,23 @@ function BalanceNotes({ result }: { result: ProjectionResult }) {
             onClick={() => setShowTransfers((v) => !v)}
             style={{ ...buttonStyle, border: 'none', padding: '2px 0', color: '#9aa0a6' }}
           >
-            {showTransfers ? '▾' : '▸'} Projected transfers ({balances.transfers.length})
+            {showTransfers ? '▾' : '▸'} Projected transfers
           </button>
-          {showTransfers && (
-            <ul data-testid="account-transfers" style={{ margin: '4px 0 0', paddingLeft: '18px' }}>
-              {balances.transfers.map((t, i) => (
-                <li key={`${t.date}-${t.fromId}-${t.toId}-${i}`}>
-                  {t.date} · {nameOf(t.fromId)} → {nameOf(t.toId)} · {primary(t.amountPrimary)}{' '}
-                  <span style={{ color: '#9aa0a6' }}>({REASON_LABELS[t.reason]})</span>
-                </li>
-              ))}
-            </ul>
-          )}
+          {showTransfers && <TransfersTable result={result} nameOf={nameOf} />}
         </div>
       )}
     </>
   )
 }
 
-// ─── Debts, account needs, warnings ───────────────────────────────────────────
-
-function DebtsSection({ result }: { result: ProjectionResult }) {
-  if (result.debts.length === 0) return null
-  const { code, decimalPlaces } = result.currency
-  return (
-    <section aria-label="Debts" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-      <div style={{ ...mutedStyle, fontWeight: 500 }}>Debts</div>
-      {result.debts.map((d) => {
-        const last = d.remaining.length > 0 ? d.remaining[d.remaining.length - 1] : d.startRemaining
-        const paid = d.startRemaining > 0 ? Math.min(100, Math.max(0, (1 - last / d.startRemaining) * 100)) : 100
-        return (
-          <div
-            key={d.id}
-            data-testid={`debt-${d.id}`}
-            style={{ backgroundColor: '#121212', border: '1px solid #3c4043', borderRadius: '6px', padding: '10px 14px' }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', color: '#e8eaed', fontSize: '13px' }}>
-              <span style={{ fontWeight: 500 }}>{d.label}</span>
-              <span>Outstanding today: {formatCurrency(d.startRemaining, code, decimalPlaces)}</span>
-              <span style={{ color: d.payoffMonth ? '#81c995' : '#9aa0a6' }}>
-                {d.payoffMonth ? `Paid off: ${monthLabel(d.payoffMonth)}` : 'Beyond horizon'}
-              </span>
-            </div>
-            <div
-              role="progressbar"
-              aria-label={`${d.label} paid within horizon`}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(paid)}
-              style={{ marginTop: '8px', height: '4px', borderRadius: '2px', backgroundColor: '#3c4043' }}
-            >
-              <div style={{ width: `${paid}%`, height: '100%', borderRadius: '2px', backgroundColor: '#81c995' }} />
-            </div>
-          </div>
-        )
-      })}
-    </section>
-  )
-}
+// ─── Account needs, warnings ───────────────────────────────────────────
 
 function AccountNeedsSection({ result }: { result: ProjectionResult }) {
   const { code, decimalPlaces } = result.currency
-  const needs = result.accountNeeds.filter((n) => result.months.includes(n.month))
+  const shown = result.months.slice(0, 2)
+  const needs = result.accountNeeds.filter((n) => shown.includes(n.month))
   if (needs.length === 0) return null
-  const byMonth = result.months
+  const byMonth = shown
     .map((m) => ({ month: m, items: needs.filter((n) => n.month === m) }))
     .filter((g) => g.items.length > 0)
   return (
@@ -655,49 +717,53 @@ function WarningsSection({ result }: { result: ProjectionResult }) {
 
 // ─── Card ─────────────────────────────────────────────────────────────────────
 
-function MilestonesLine({ result, fmt }: { result: ProjectionResult; fmt: (n: number) => string }) {
+function MilestonesList({ result, fmt }: { result: ProjectionResult; fmt: (n: number) => string }) {
   const m = result.milestones as ProjectionResult['milestones'] | undefined
   if (!m) return null
   const last = result.months[result.months.length - 1]
   const red = '#f28b82'
-  const segments: { key: string; text: string; color?: string }[] = []
+  const items: { key: string; label: string; value: string; color?: string }[] = []
   for (const d of m.debts) {
-    segments.push({
+    items.push({
       key: `debt-${d.id}`,
-      text:
-        d.beyondHorizon || !d.payoffMonth
-          ? `${d.label} → beyond ${monthLabel(last)}`
-          : `${d.label} → ${monthLabel(d.payoffMonth)}`,
+      label: d.label,
+      value: d.beyondHorizon || !d.payoffMonth ? `beyond ${monthLabel(last)}` : monthLabel(d.payoffMonth),
     })
   }
-  segments.push(
+  items.push(
     m.cashPositiveFrom
-      ? { key: 'cash', text: `Cash ≥ 0 from ${monthLabel(m.cashPositiveFrom)}` }
-      : { key: 'cash', text: 'Cash ≥ 0: not within horizon', color: red },
+      ? { key: 'cash', label: 'Cash ≥ 0 from', value: monthLabel(m.cashPositiveFrom) }
+      : { key: 'cash', label: 'Cash ≥ 0 from', value: 'not within horizon', color: red },
   )
-  segments.push({
+  items.push({
     key: 'worst',
-    text: `Worst cash ${fmt(m.worstCash.value)} (${monthLabel(m.worstCash.month)})`,
+    label: 'Worst cash before income',
+    value: `${fmt(m.worstCash.value)} (${monthLabel(m.worstCash.month)})`,
     color: m.worstCash.value < 0 ? red : undefined,
   })
-  segments.push({
+  items.push({
     key: 'savings',
-    text: m.savings
-      ? `Avg surplus after debts +${fmt(m.savings.monthlyAverage)}/mo (${m.savings.months} mo)`
-      : 'no debt-free months in horizon',
+    label: 'Avg surplus after debts',
+    value: m.savings ? `+${fmt(m.savings.monthlyAverage)}/mo (${m.savings.months} mo)` : 'no debt-free months in horizon',
   })
   return (
-    <div data-testid="projection-milestones" style={mutedStyle}>
-      Milestones:{' '}
-      {segments.map((seg, i) => (
-        <span key={seg.key}>
-          {i > 0 && ' · '}
-          <span data-testid="projection-milestone" style={seg.color ? { color: seg.color } : undefined}>
-            {seg.text}
-          </span>
-        </span>
-      ))}
-    </div>
+    <section data-testid="projection-milestones" aria-label="Milestones" style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+      <div style={{ ...mutedStyle, fontWeight: 500 }}>Milestones</div>
+      <div style={{ display: 'flex', flexDirection: 'column', maxWidth: '460px', fontSize: '13px' }}>
+        {items.map((it) => (
+          <div
+            key={it.key}
+            data-testid="projection-milestone"
+            style={{ display: 'flex', justifyContent: 'space-between', gap: '16px', padding: '3px 0', borderBottom: '1px solid #2a2a2a' }}
+          >
+            <span style={{ color: '#9aa0a6' }}>{it.label}</span>
+            <span data-testid="projection-milestone-value" style={{ color: it.color ?? '#e8eaed', fontVariantNumeric: 'tabular-nums', textAlign: 'right' }}>
+              {it.value}
+            </span>
+          </div>
+        ))}
+      </div>
+    </section>
   )
 }
 
@@ -877,7 +943,7 @@ export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowP
             </div>
           )}
 
-          <MilestonesLine result={result} fmt={fmt} />
+          <MilestonesList result={result} fmt={fmt} />
 
           <ProjectionTable result={result} expanded={expanded} onToggle={toggle} onSelectCategory={setSelection} />
           <OtherBreakdownDrawer
@@ -895,7 +961,6 @@ export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowP
           )}
 
           <BalanceNotes result={result} />
-          <DebtsSection result={result} />
           <AccountNeedsSection result={result} />
           <WarningsSection result={result} />
         </>
