@@ -618,6 +618,59 @@ describe('CashflowProjectionCard', () => {
     })
   })
 
+  describe('milestones line', () => {
+    const line = () => screen.getByTestId('projection-milestones')
+
+    it('renders each segment', () => {
+      renderCard(makeProjection())
+      const text = line().textContent ?? ''
+      expect(text).toContain('Milestones:')
+      expect(text).toContain('Car loan → Dec 26')
+      expect(text).toContain('Cash ≥ 0 from Dec 26')
+      expect(text).toContain('Worst cash')
+      expect(text).toContain('(Dec 26)')
+      expect(text).toContain('Avg surplus after debts +')
+      expect(text).toContain('/mo (2 mo)')
+      expect(text).toContain(' · ')
+    })
+
+    it('shows beyond-horizon debts with the last month', () => {
+      renderCard(makeProjection())
+      expect(line()).toHaveTextContent('Mortgage → beyond Jan 27')
+    })
+
+    it('shows the null cases in red where applicable', () => {
+      const result = {
+        ...RESULT,
+        milestones: { ...RESULT.milestones, cashPositiveFrom: null, savings: null },
+      }
+      renderCard(makeProjection({ result }))
+      expect(line()).toHaveTextContent('Cash ≥ 0: not within horizon')
+      expect(line()).toHaveTextContent('no debt-free months in horizon')
+      const segs = within(line()).getAllByTestId('projection-milestone')
+      const cash = segs.find((s) => s.textContent?.startsWith('Cash'))!
+      const worst = segs.find((s) => s.textContent?.startsWith('Worst'))!
+      const ok = segs.find((s) => s.textContent?.startsWith('Car loan'))!
+      expect(cash.style.color).not.toBe('')
+      expect(worst.style.color).not.toBe('')
+      expect(ok.style.color).toBe('')
+    })
+
+    it('keeps a positive worst cash uncoloured', () => {
+      const result = { ...RESULT, milestones: { ...RESULT.milestones, worstCash: { value: 100, month: '2026-11' } } }
+      renderCard(makeProjection({ result }))
+      const worst = within(line()).getAllByTestId('projection-milestone').find((s) => s.textContent?.startsWith('Worst'))!
+      expect(worst.style.color).toBe('')
+    })
+
+    it('is hidden when milestones is missing', () => {
+      const rest: Partial<typeof RESULT> = { ...RESULT }
+      delete rest.milestones
+      renderCard(makeProjection({ result: rest as typeof RESULT }))
+      expect(screen.queryByTestId('projection-milestones')).not.toBeInTheDocument()
+    })
+  })
+
   describe('scenario selector', () => {
     const SCENARIOS = [
       { id: 'a', name: 'Alpha', basedOn: 'base', createdAt: '', updatedAt: '' },
