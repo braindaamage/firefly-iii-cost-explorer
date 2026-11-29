@@ -7,9 +7,30 @@ import {
   defaultConfig,
   loadProjectionData,
   readConfig,
+  readScenarioIndex,
+  scenarioDiff,
   writeConfig,
 } from 'firefly-cashflow-engine'
-import type { CashflowConfig, ProjectionData, ProjectionResult, RangeMode } from 'firefly-cashflow-engine'
+import type { CashflowConfig, ProjectionData, ProjectionResult, RangeMode, ScenarioEntry } from 'firefly-cashflow-engine'
+
+export const BASE_SCENARIO = 'base'
+export const SCENARIO_STORAGE_KEY = 'cashflow.scenario'
+
+export interface ScenarioInfo {
+  name: string
+  /** "Base", the name of another scenario, or "empty". */
+  basedOn: string
+  /** Upserts plus removed items of the scenario diff. */
+  changes: number
+}
+
+function readStoredScenario(): string {
+  try {
+    return window.localStorage.getItem(SCENARIO_STORAGE_KEY) || BASE_SCENARIO
+  } catch {
+    return BASE_SCENARIO
+  }
+}
 
 export interface UseProjectionResult {
   status: 'loading' | 'error' | 'ok'
@@ -27,6 +48,13 @@ export interface UseProjectionResult {
   setHorizonMonths: (months: number) => void
   rangeMode: RangeMode
   setRangeMode: (mode: RangeMode) => void
+  /** Active scenario id ('base' or a saved scenario); falls back to 'base' when the stored one no longer exists. */
+  scenario: string
+  setScenario: (id: string) => void
+  /** Saved scenarios, sorted by name. */
+  scenarios: ScenarioEntry[]
+  /** Set only while a non-Base scenario is active and its diff is loaded. */
+  scenarioInfo: ScenarioInfo | null
   saveConfig: (next: CashflowConfig) => Promise<void>
   retry: () => void
 }
@@ -51,8 +79,31 @@ export function useProjection(baseUrl: string, token: string, today: Date): UseP
   })
   const config = configQuery.data ?? null
 
+  const indexQuery = useQuery({
+    queryKey: ['cashflow', 'scenarios', baseUrl],
+    queryFn: () => readScenarioIndex(makeClient(baseUrl, token)),
+    staleTime: STALE_MS,
+    enabled,
+  })
+  const scenarios = useMemo(
+    () => [...(indexQuery.data?.scenarios ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+    [indexQuery.data],
+  )
+  const [storedScenario, setStoredScenario] = useState<string>(readStoredScenario)
+  const scenario = scenarios.some((s) => s.id === storedScenario) ? storedScenario : BASE_SCENARIO
+  const indexSettled = indexQuery.isSuccess || indexQuery.isError
+
+  const setScenario = useCallback((id: string) => {
+    setStoredScenario(id)
+    try {
+      window.localStorage.setItem(SCENARIO_STORAGE_KEY, id)
+    } catch {
+      // storage unavailable: the selection just is not remembered
+    }
+  }, [])
+
   const dataQuery = useQuery({
-    queryKey: ['cashflow', 'data', baseUrl, todayStr, config],
+    queryKey: ['cashflow', 'data', baseUrl, todayStr, config, scenario],
     queryFn: () =>
       loadProjectionData({
         baseUrl,
@@ -60,10 +111,33 @@ export function useProjection(baseUrl: string, token: string, today: Date): UseP
         fetch: window.fetch.bind(window),
         today: todayStr,
         config: config!,
+        scenario,
       }),
     staleTime: STALE_MS,
-    enabled: enabled && config !== null,
+    // Wait for the index so a stored scenario that no longer exists is never requested.
+    enabled: enabled && config !== null && indexSettled,
   })
+
+  // The combined rev changes when any document in the scenario chain changes.
+  const itemsRev = dataQuery.data?.itemsDoc.rev
+  const diffQuery = useQuery({
+    queryKey: ['cashflow', 'scenarioDiff', baseUrl, scenario, itemsRev],
+    queryFn: () => scenarioDiff(makeClient(baseUrl, token), scenario),
+    staleTime: STALE_MS,
+    enabled: enabled && scenario !== BASE_SCENARIO && dataQuery.data !== undefined,
+  })
+  const diff = diffQuery.data
+  const entry = scenarios.find((s) => s.id === scenario)
+  let scenarioInfo: ScenarioInfo | null = null
+  if (scenario !== BASE_SCENARIO && entry && diff) {
+    const origin = diff.basedOn
+    scenarioInfo = {
+      name: entry.name,
+      basedOn:
+        origin === null ? 'empty' : origin === BASE_SCENARIO ? 'Base' : (scenarios.find((s) => s.id === origin)?.name ?? origin),
+      changes: diff.upserts.length + diff.removedIds.length,
+    }
+  }
 
   const [horizonOverride, setHorizonOverride] = useState<number | null>(null)
   const [rangeOverride, setRangeOverride] = useState<RangeMode | null>(null)
@@ -117,8 +191,9 @@ export function useProjection(baseUrl: string, token: string, today: Date): UseP
 
   const retry = useCallback(() => {
     void configQuery.refetch()
+    void indexQuery.refetch()
     void dataQuery.refetch()
-  }, [configQuery, dataQuery])
+  }, [configQuery, indexQuery, dataQuery])
 
   return {
     status,
@@ -129,11 +204,15 @@ export function useProjection(baseUrl: string, token: string, today: Date): UseP
     configReady: configQuery.isSuccess,
     configError: (configQuery.error as Error | null) ?? null,
     refetchConfig,
-    isFetching: configQuery.isFetching || dataQuery.isFetching,
+    isFetching: configQuery.isFetching || dataQuery.isFetching || indexQuery.isFetching,
     horizonMonths,
     setHorizonMonths: setHorizonOverride,
     rangeMode,
     setRangeMode: setRangeOverride,
+    scenario,
+    setScenario,
+    scenarios,
+    scenarioInfo,
     saveConfig,
     retry,
   }

@@ -25,6 +25,10 @@ function makeProjection(over: Partial<UseProjectionResult> = {}): UseProjectionR
     setHorizonMonths: vi.fn(),
     rangeMode: 'mid',
     setRangeMode: vi.fn(),
+    scenario: 'base',
+    setScenario: vi.fn(),
+    scenarios: [],
+    scenarioInfo: null,
     saveConfig: vi.fn(async () => {}),
     retry: vi.fn(),
     ...over,
@@ -249,7 +253,7 @@ describe('CashflowProjectionCard', () => {
     renderCard(makeProjection())
     await user.click(screen.getByRole('button', { name: 'Export CSV' }))
     const { exportProjectionCSV } = await import('../../../lib/projection-csv')
-    expect(exportProjectionCSV).toHaveBeenCalledWith(RESULT, new Set(['payments']))
+    expect(exportProjectionCSV).toHaveBeenCalledWith(RESULT, new Set(['payments']), 'base')
   })
 
   it('shows overdue account needs of the current month with their sum and an overdue mark', () => {
@@ -569,6 +573,50 @@ describe('CashflowProjectionCard', () => {
       }))
       renderCard(makeProjection({ result: { ...RESULT, warnings } }))
       for (const w of warnings) expect(screen.getByTestId(`projection-warning-${w.code}`)).toHaveTextContent(w.message)
+    })
+  })
+
+  describe('scenario selector', () => {
+    const SCENARIOS = [
+      { id: 'a', name: 'Alpha', basedOn: 'base', createdAt: '', updatedAt: '' },
+      { id: 'b', name: 'Beta', basedOn: 'a', createdAt: '', updatedAt: '' },
+    ]
+
+    it('lists Base plus the scenarios and selects the active one', () => {
+      renderCard(makeProjection({ scenarios: SCENARIOS, scenario: 'b' }))
+      const select = screen.getByRole('combobox', { name: 'Scenario' })
+      expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Base', 'Alpha', 'Beta'])
+      expect(select).toHaveValue('b')
+    })
+
+    it('calls setScenario when the selection changes', async () => {
+      const projection = makeProjection({ scenarios: SCENARIOS })
+      renderCard(projection)
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Scenario' }), 'a')
+      expect(projection.setScenario).toHaveBeenCalledWith('a')
+    })
+
+    it('shows no scenario line for Base', () => {
+      renderCard(makeProjection({ scenarios: SCENARIOS }))
+      expect(screen.queryByTestId('projection-scenario')).not.toBeInTheDocument()
+    })
+
+    it('shows the scenario name, origin and number of changes', () => {
+      renderCard(
+        makeProjection({
+          scenarios: SCENARIOS,
+          scenario: 'b',
+          scenarioInfo: { name: 'Beta', basedOn: 'Alpha', changes: 4 },
+        }),
+      )
+      expect(screen.getByTestId('projection-scenario')).toHaveTextContent('Scenario: Beta · based on Alpha · 4 changes')
+    })
+
+    it('puts the scenario id in the export', async () => {
+      const { exportProjectionCSV } = await import('../../../lib/projection-csv')
+      renderCard(makeProjection({ scenarios: SCENARIOS, scenario: 'b' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Export CSV' }))
+      expect(exportProjectionCSV).toHaveBeenCalledWith(RESULT, expect.anything(), 'b')
     })
   })
 })

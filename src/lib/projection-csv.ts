@@ -19,7 +19,8 @@ export function buildProjectionCSV(result: ProjectionResult, expanded: ReadonlyS
   return [header, ...lines].join('\r\n')
 }
 
-export function exportProjectionCSV(result: ProjectionResult, expanded: ReadonlySet<ExpandKey>): void {
+export function exportProjectionCSV(result: ProjectionResult, expanded: ReadonlySet<ExpandKey>, scenario = 'base'): void {
   const date = format(new Date(), 'yyyy-MM-dd')
-  downloadCSV(buildProjectionCSV(result, expanded), `cost-explorer-cashflow-projection-${date}.csv`)
+  const tag = scenario === 'base' ? '' : `-${scenario}`
+  downloadCSV(buildProjectionCSV(result, expanded), `cost-explorer-cashflow-projection${tag}-${date}.csv`)
 }
