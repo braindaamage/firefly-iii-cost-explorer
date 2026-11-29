@@ -10,14 +10,14 @@ const GROUP_COLUMN_LABEL: Record<GroupBy, string> = {
   asset_account: 'Asset Account',
 }
 
-function escapeCSV(value: string): string {
+export function escapeCSV(value: string): string {
   if (value.includes(',') || value.includes('"') || value.includes('\n') || value.includes('\r')) {
     return `"${value.replace(/"/g, '""')}"`
   }
   return value
 }
 
-function downloadCSV(content: string, filename: string) {
+export function downloadCSV(content: string, filename: string) {
   const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')

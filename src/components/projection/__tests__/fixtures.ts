@@ -1,0 +1,84 @@
+import type { CashflowConfig, ProjectionResult } from 'firefly-cashflow-engine'
+
+export const CONFIG: CashflowConfig = {
+  version: 1,
+  horizonMonths: 12,
+  historyMonths: 6,
+  excludedCategories: ['Impuestos'],
+  subscriptionOnlyCategories: ['Casa'],
+  excludedAccountIds: [],
+  debtLinks: [],
+  fxOverrides: {},
+  rangeMode: 'mid',
+}
+
+/** Three columns: the current month (partial) and two full months. */
+export const RESULT: ProjectionResult = {
+  months: ['2026-11', '2026-12', '2027-01'],
+  currency: { code: 'EUR', decimalPlaces: 2 },
+  income: {
+    total: [0, 3000, 3000],
+    rows: [{ id: 'salary', label: 'Salary', values: [0, 3000, 3000], cells: [null, null, null] }],
+  },
+  variable: {
+    total: [100, 600, 600],
+    rows: [
+      {
+        id: 'Food',
+        label: 'Food',
+        values: [100, 400, 400],
+        cells: [{ estimated: true }, { estimated: true }, { estimated: true }],
+      },
+      {
+        id: 'Travel',
+        label: 'Travel',
+        values: [0, 200, 200],
+        cells: [null, { manual: true, itemIds: ['trip-1'] }, null],
+      },
+    ],
+  },
+  bills: {
+    total: [50, 80, 80],
+    rows: [{ id: 'b1', label: 'Netflix', values: [50, 80, 80], cells: [null, null, null] }],
+  },
+  payments: {
+    total: [0, 2000, 500],
+    rows: [
+      {
+        id: 'm100',
+        label: 'Renta M100',
+        values: [0, 1500, 500],
+        cells: [null, { range: { min: 1400, max: 1600 }, itemIds: ['m100-1'], dates: ['2026-12-21'] }, null],
+      },
+      { id: 'q3', label: 'Q3', values: [0, 500, 0], cells: [null, null, null] },
+    ],
+  },
+  outflow: [150, 3280, 1180],
+  net: [-150, -280, 1820],
+  balance: [850, 570, -1250],
+  startingBalance: 1000,
+  debts: [
+    { id: 'd1', label: 'Aplazamientos AEAT', kind: 'installments', startRemaining: 2000, remaining: [2000, 500, 0], payoffMonth: '2027-01' },
+    { id: 'd2', label: 'Loan', kind: 'liability', startRemaining: 9000, remaining: [9000, 8900, 8800], payoffMonth: null },
+  ],
+  accountNeeds: [
+    { accountId: '7', accountName: 'BBVA Negocios', month: '2026-12', amount: 2000, earliestDate: '2026-12-21' },
+    { accountId: '7', accountName: 'BBVA Negocios', month: '2026-10', amount: 99, earliestDate: '2026-10-05' },
+  ],
+  incomeReference: null,
+  categoryStats: [],
+  warnings: [
+    { code: 'negativeBalance', month: '2027-01', amount: -1250, message: 'Balance goes negative in Jan 27' },
+    { code: 'noHistory', message: 'No history available' },
+  ],
+  meta: {
+    today: '2026-11-29',
+    horizonMonths: 2,
+    historyMonths: 6,
+    historyMonthsUsed: 5,
+    historyRange: { from: '2026-05-01', to: '2026-11-29' },
+    rangeMode: 'mid',
+    ratesUsed: { USD: { factor: 0.92, date: '2026-11-20', source: 'firefly' } },
+    scenario: false,
+  },
+}

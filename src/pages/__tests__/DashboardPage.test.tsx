@@ -84,6 +84,33 @@ vi.mock('../../hooks/useForecastConfig', () => ({
   })),
 }))
 
+vi.mock('../../hooks/useProjection', () => ({
+  useProjection: vi.fn(() => ({
+    status: 'loading',
+    error: null,
+    result: null,
+    data: null,
+    config: {
+      version: 1,
+      horizonMonths: 12,
+      historyMonths: 6,
+      excludedCategories: [],
+      subscriptionOnlyCategories: [],
+      excludedAccountIds: [],
+      debtLinks: [],
+      fxOverrides: {},
+      rangeMode: 'mid',
+    },
+    isFetching: true,
+    horizonMonths: 12,
+    setHorizonMonths: vi.fn(),
+    rangeMode: 'mid',
+    setRangeMode: vi.fn(),
+    saveConfig: vi.fn(),
+    retry: vi.fn(),
+  })),
+}))
+
 vi.mock('../../hooks/useForecast', () => ({
   useForecast: vi.fn(() => ({
     status: 'loading',
@@ -137,9 +164,16 @@ describe('DashboardPage', () => {
     expect(screen.getByText('Category Breakdown')).toBeInTheDocument()
   })
 
-  it('renders the Export CSV button', () => {
+  it('renders the Export CSV buttons (breakdown table and projection card)', () => {
     renderPage()
-    expect(screen.getByRole('button', { name: /export csv/i })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /export csv/i })).toHaveLength(2)
+  })
+
+  it('renders the Cash flow projection card after the breakdown table', () => {
+    renderPage()
+    const breakdown = screen.getByText('Category Breakdown')
+    const projection = screen.getByText('Cash flow projection')
+    expect(breakdown.compareDocumentPosition(projection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('renders the chart menu button', () => {

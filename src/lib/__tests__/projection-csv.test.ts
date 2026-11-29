@@ -1,0 +1,27 @@
+import { describe, it, expect } from 'vitest'
+import { buildProjectionCSV } from '../projection-csv'
+import { RESULT } from '../../components/projection/__tests__/fixtures'
+
+describe('buildProjectionCSV', () => {
+  it('writes groups, children of expanded groups, and totals', () => {
+    const lines = buildProjectionCSV(RESULT, new Set(['payments'])).split('\r\n')
+    expect(lines[0]).toBe('Item,Rest of Nov,Dec 26,Jan 27')
+    expect(lines).toContain('Income,0.00,3000.00,3000.00')
+    expect(lines).toContain('Variable spending,100.00,600.00,600.00')
+    expect(lines).toContain('Planned payments,0.00,2000.00,500.00')
+    expect(lines).toContain('  Renta M100,0.00,1500.00,500.00')
+    expect(lines.some((l) => l.includes('Food'))).toBe(false)
+    expect(lines.slice(-3)).toEqual([
+      'Outflow,150.00,3280.00,1180.00',
+      'Net,-150.00,-280.00,1820.00',
+      'Balance,850.00,570.00,-1250.00',
+    ])
+  })
+
+  it('includes every child when all groups are expanded', () => {
+    const csv = buildProjectionCSV(RESULT, new Set(['income', 'variable', 'bills', 'payments']))
+    expect(csv).toContain('  Food,100.00,400.00,400.00')
+    expect(csv).toContain('  Netflix,50.00,80.00,80.00')
+    expect(csv.split('\r\n')).toHaveLength(1 + 4 + 1 + 2 + 1 + 2 + 3)
+  })
+})
