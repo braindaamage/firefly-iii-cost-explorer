@@ -297,6 +297,81 @@ describe('CashflowProjectionCard', () => {
     expect(await screen.findByTestId('projection-settings')).toBeInTheDocument()
   })
 
+  describe('Min. before income row by account', () => {
+    const withBalances = (over: Partial<typeof RESULT.accountBalances>) =>
+      makeProjection({ result: { ...RESULT, accountBalances: { ...RESULT.accountBalances, ...over } } })
+    const expandMin = async () => {
+      const user = userEvent.setup()
+      await user.click(screen.getByRole('button', { name: 'Expand Min. before income' }))
+      return user
+    }
+    const cells = (id: string) => within(screen.getByTestId(`projection-row-minAccount:${id}`)).getAllByRole('cell')
+
+    it('is collapsed by default and toggles', async () => {
+      renderCard(makeProjection())
+      expect(screen.getByRole('button', { name: 'Expand Min. before income' })).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.queryByTestId('projection-row-minAccount:1')).not.toBeInTheDocument()
+      const user = await expandMin()
+      expect(screen.getByRole('button', { name: 'Collapse Min. before income' })).toHaveAttribute('aria-expanded', 'true')
+      const ids = screen.getAllByRole('row').map((r) => r.getAttribute('data-testid')).filter(Boolean)
+      expect(ids.slice(ids.indexOf('projection-row-minBeforeIncome'))).toEqual(
+        ['minBeforeIncome', 'minAccount:1', 'minAccount:2', 'minAccount:3', 'minAccount:unassigned'].map((k) => `projection-row-${k}`),
+      )
+      await user.click(screen.getByRole('button', { name: 'Collapse Min. before income' }))
+      expect(screen.queryByTestId('projection-row-minAccount:1')).not.toBeInTheDocument()
+    })
+
+    it('has no toggle without account rows', () => {
+      renderCard(withBalances({ rows: [] }))
+      expect(screen.queryByRole('button', { name: /Expand Min. before income/ })).not.toBeInTheDocument()
+    })
+
+    it('shows primary-currency values with empty Plan/Actual, labels and card tag', async () => {
+      renderCard(makeProjection())
+      await expandMin()
+      expect(cells('1')[0]).toBeEmptyDOMElement()
+      expect(cells('1')[1]).toBeEmptyDOMElement()
+      expect(cells('1')[2].textContent).toMatch(/730/)
+      expect(cells('2')[2].textContent).toMatch(/460/)
+      expect(cells('unassigned')[4].textContent).toMatch(/10/)
+      expect(screen.getByTestId('projection-row-minAccount:unassigned')).toHaveTextContent('Unassigned')
+      expect(within(screen.getByTestId('projection-row-minAccount:3')).getByTestId('account-card-tag')).toBeInTheDocument()
+    })
+
+    it('tooltip shows the account-currency amount and the date, or start of month', async () => {
+      renderCard(makeProjection())
+      await expandMin()
+      expect(cells('1')[2].getAttribute('title')).toMatch(/730.* on 2026-11-25$/)
+      expect(cells('2')[3].getAttribute('title')).toMatch(/(\$|US).*500.* on 2026-12-20$/)
+      expect(cells('1')[4].getAttribute('title')).toMatch(/230.* at the start of the month$/)
+    })
+
+    it('paints negative assets red but not cards', async () => {
+      renderCard(makeProjection())
+      await expandMin()
+      expect(cells('1')[3]).toHaveStyle({ color: '#f28b82' })
+      expect(cells('1')[3]).toHaveAttribute('data-negative', 'true')
+      expect(cells('3')[3].textContent).toMatch(/420/)
+      expect(cells('3')[3]).not.toHaveStyle({ color: '#f28b82' })
+      expect(cells('3')[3]).not.toHaveAttribute('data-negative')
+    })
+
+    it('shows a mismatch chip only when the breakdown does not match', () => {
+      const { unmount } = renderCard(makeProjection())
+      expect(screen.queryByTestId('account-min-mismatch')).not.toBeInTheDocument()
+      unmount()
+      renderCard(withBalances({ checkMinBeforeIncome: [0, 5, 0] }))
+      const chip = screen.getByTestId('account-min-mismatch')
+      expect(chip).toHaveTextContent('Account breakdown does not match Min. before income in: Dec 26')
+      expect(chip).not.toHaveTextContent('Jan 27')
+    })
+
+    it('mentions the expansion in the legend', () => {
+      renderCard(makeProjection())
+      expect(screen.getByTestId('projection-legend')).toHaveTextContent('▶ expand to see where the money is at that moment')
+    })
+  })
+
   describe('Balance row by account', () => {
     const withBalances = (over: Partial<typeof RESULT.accountBalances>) =>
       makeProjection({ result: { ...RESULT, accountBalances: { ...RESULT.accountBalances, ...over } } })

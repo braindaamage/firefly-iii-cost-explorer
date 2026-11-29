@@ -38,4 +38,15 @@ describe('buildProjectionCSV', () => {
     ])
     expect(buildProjectionCSV(RESULT, new Set(['payments'])).split('\r\n')).not.toContain('  Checking,,,900.00,1500.00,-200.00')
   })
+
+  it('includes the Min. before income account rows, indented, when it is expanded', () => {
+    const lines = buildProjectionCSV(RESULT, new Set(['minBeforeIncome'])).split('\r\n')
+    const i = lines.indexOf('Min. before income,,,800.00,-50.00,300.00')
+    expect(lines.slice(i + 1)).toEqual([
+      '  Checking,,,730.00,-100.00,230.00',
+      '  Dollar savings,,,460.00,460.00,460.00',
+      '  Visa,,,-400.00,-420.00,-400.00',
+      '  Unassigned,,,10.00,10.00,10.00',
+    ])
+  })
 })

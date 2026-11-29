@@ -95,21 +95,25 @@ export const RESULT: ProjectionResult = {
         id: '1', name: 'Checking', currency: 'EUR', kind: 'asset',
         start: 1000, startPrimary: 1000, endOfMonth: [900, 1500, -200], endOfMonthPrimary: [900, 1500, -200],
         minPrimary: -200, minDate: '2027-01-20',
+        minBeforeIncome: [730, -100, 230], minBeforeIncomePrimary: [730, -100, 230],
       },
       {
         id: '2', name: 'Dollar savings', currency: 'USD', kind: 'asset',
         start: 500, startPrimary: 460, endOfMonth: [500, 500, 500], endOfMonthPrimary: [460, 460, 460],
         minPrimary: 460, minDate: null,
+        minBeforeIncome: [500, 500, 500], minBeforeIncomePrimary: [460, 460, 460],
       },
       {
         id: '3', name: 'Visa', currency: 'EUR', kind: 'card',
         start: -300, startPrimary: -300, endOfMonth: [-400, 0, -100], endOfMonthPrimary: [-400, 0, -100],
         minPrimary: -400, minDate: '2026-11-25',
+        minBeforeIncome: [-400, -420, -400], minBeforeIncomePrimary: [-400, -420, -400],
       },
       {
         id: 'unassigned', name: 'Unassigned', currency: 'EUR', kind: 'unassigned',
         start: 0, startPrimary: 0, endOfMonth: [10, 10, 10], endOfMonthPrimary: [10, 10, 10],
         minPrimary: 0, minDate: null,
+        minBeforeIncome: [10, 10, 10], minBeforeIncomePrimary: [10, 10, 10],
       },
     ],
     transfers: [
@@ -117,6 +121,7 @@ export const RESULT: ProjectionResult = {
       { date: '2027-01-20', fromId: '2', toId: '1', amountPrimary: 200, reason: 'allocation' },
     ],
     check: [0, 0, 0],
+    checkMinBeforeIncome: [0, 0, 0],
     assignments: [],
   },
   warnings: [
