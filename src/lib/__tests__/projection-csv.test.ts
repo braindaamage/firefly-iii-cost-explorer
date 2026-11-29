@@ -33,10 +33,20 @@ describe('buildProjectionCSV', () => {
       '  Checking,,,900.00,1500.00,-200.00',
       '  Dollar savings,,,460.00,460.00,460.00',
       '  Visa,,,-400.00,0.00,-100.00',
+      '    ↳ Payment,,,400.00,0.00,150.00',
+      '    ↳ of which installments,,,100.00,0.00,50.00',
+      '    ↳ Installments pending,,,300.00,300.00,250.00',
       '  Unassigned,,,10.00,10.00,10.00',
       'Min. before income,,,800.00,-50.00,300.00',
     ])
     expect(buildProjectionCSV(RESULT, new Set(['payments'])).split('\r\n')).not.toContain('  Checking,,,900.00,1500.00,-200.00')
+  })
+
+  it('omits installment sub-rows when the card has none', () => {
+    const rows = RESULT.accountBalances.rows.map((r) => (r.card ? { ...r, card: { ...r.card, hasInstallments: false } } : r))
+    const csv = buildProjectionCSV({ ...RESULT, accountBalances: { ...RESULT.accountBalances, rows } }, new Set(['balance']))
+    expect(csv).toContain('    ↳ Payment,,,400.00,0.00,150.00')
+    expect(csv).not.toContain('installments')
   })
 
   it('includes the Min. before income account rows, indented, when it is expanded', () => {

@@ -175,8 +175,9 @@ function valueCellStyle(row: TableRow, value: number, cell: Cell | null | undefi
     textAlign: 'right',
     whiteSpace: 'nowrap',
     fontVariantNumeric: 'tabular-nums',
-    color: row.kind === 'child' || row.kind === 'account' ? '#bdc1c6' : '#e8eaed',
-    fontWeight: row.kind === 'child' || row.kind === 'account' ? 400 : 500,
+    color: row.kind === 'cardDetail' ? '#9aa0a6' : row.kind === 'child' || row.kind === 'account' ? '#bdc1c6' : '#e8eaed',
+    fontWeight: row.kind === 'child' || row.kind === 'account' || row.kind === 'cardDetail' ? 400 : 500,
+    fontSize: row.kind === 'cardDetail' ? '12px' : undefined,
   }
   if (isNegativeBalance(row, value)) style.color = NEGATIVE_COLOR
   if (cell?.estimated) style.color = '#f9ab00'
@@ -236,6 +237,15 @@ function accountCellTitle(a: AccountBalanceRow, i: number, result: ProjectionRes
 /** Min. before income breakdown cell: the amount in the account currency and the moment of the lowest total. */
 function accountMinCellTitle(a: AccountBalanceRow, i: number, date: string | null | undefined, result: ProjectionResult): string {
   return `${accountMoney(a.minBeforeIncome[i], a.currency, result)} ${date ? `on ${date}` : 'at the start of the month'}`
+}
+
+/** Card detail cell: the amount in the card currency, only when it differs from the primary one. */
+function cardDetailCellTitle(row: TableRow, i: number, result: ProjectionResult): string | undefined {
+  const a = row.account!
+  if (a.currency === result.currency.code || !a.card) return undefined
+  const c = a.card
+  const values = row.detail === 'payment' ? c.payment : row.detail === 'installments' ? c.installments : c.installmentsRemaining
+  return accountMoney(values[i], a.currency, result)
 }
 
 function accountLabelTitle(a: AccountBalanceRow, result: ProjectionResult): string {
@@ -313,6 +323,7 @@ function ProjectionTable({
             const toggleKey: ExpandKey | undefined = row.kind === 'group' ? row.groupKey : row.expandKey
             const open = toggleKey !== undefined && expanded.has(toggleKey)
             const isAccount = row.kind === 'account'
+            const isDetail = row.kind === 'cardDetail'
             const rowBg = row.kind === 'balance' || row.kind === 'minBeforeIncome' ? BALANCE_BG : isAccount ? ACCOUNT_BG : undefined
             return (
               <tr
@@ -328,9 +339,10 @@ function ProjectionTable({
                   style={{
                     ...stickyBase,
                     backgroundColor: rowBg ?? '#1e1e1e',
-                    color: row.kind === 'child' || isAccount ? '#bdc1c6' : '#e8eaed',
-                    fontWeight: row.kind === 'child' || isAccount ? 400 : 500,
-                    paddingLeft: row.kind === 'child' || isAccount ? '26px' : '10px',
+                    color: isDetail ? '#9aa0a6' : row.kind === 'child' || isAccount ? '#bdc1c6' : '#e8eaed',
+                    fontWeight: row.kind === 'child' || isAccount || isDetail ? 400 : 500,
+                    fontSize: isDetail ? '12px' : undefined,
+                    paddingLeft: isDetail ? '42px' : row.kind === 'child' || isAccount ? '26px' : '10px',
                   }}
                   title={isAccount ? accountLabelTitle(row.account!, result) : undefined}
                 >
@@ -378,7 +390,9 @@ function ProjectionTable({
                     <td
                       key={result.months[i]}
                       title={
-                        isAccount
+                        isDetail
+                          ? cardDetailCellTitle(row, i, result)
+                          : isAccount
                           ? row.breakdown === 'minBeforeIncome'
                             ? accountMinCellTitle(row.account!, i, row.minDates?.[i], result)
                             : accountCellTitle(row.account!, i, result)
@@ -393,7 +407,7 @@ function ProjectionTable({
                       data-testid={i === 0 ? 'projection-pending-cell' : undefined}
                       style={i === 0 ? { ...valueCellStyle(row, v, cell), ...separator } : valueCellStyle(row, v, cell)}
                     >
-                      {v === 0 && row.kind !== 'net' && row.kind !== 'balance' && row.kind !== 'minBeforeIncome' && !isAccount ? '–' : fmt(v)}
+                      {v === 0 && row.kind !== 'net' && row.kind !== 'balance' && row.kind !== 'minBeforeIncome' && (!isAccount || isDetail) ? '–' : fmt(v)}
                     </td>
                   )
                 })}
@@ -443,6 +457,9 @@ function ProjectionLegend() {
       <span style={item}>
         <span aria-hidden="true" style={{ ...sample, color: '#9aa0a6' }}>▶</span>
         Balance: expand to see each account&apos;s end-of-month balance (cards included; sum = Balance)
+      </span>
+      <span style={item}>
+        Under each card: its monthly payment and, if it has deferred purchases, the installment part and the installments still pending
       </span>
       <span style={item}>
         Min. before income: lowest total balance of the month before its main income (Balance already includes an end-of-month salary){' '}

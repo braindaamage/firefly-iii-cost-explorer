@@ -108,6 +108,12 @@ export const RESULT: ProjectionResult = {
         start: -300, startPrimary: -300, endOfMonth: [-400, 0, -100], endOfMonthPrimary: [-400, 0, -100],
         minPrimary: -400, minDate: '2026-11-25',
         minBeforeIncome: [-400, -420, -400], minBeforeIncomePrimary: [-400, -420, -400],
+        card: {
+          payment: [400, 0, 150], paymentPrimary: [400, 0, 150],
+          installments: [100, 0, 50], installmentsPrimary: [100, 0, 50],
+          installmentsRemaining: [300, 300, 250], installmentsRemainingPrimary: [300, 300, 250],
+          hasInstallments: true,
+        },
       },
       {
         id: 'unassigned', name: 'Unassigned', currency: 'EUR', kind: 'unassigned',

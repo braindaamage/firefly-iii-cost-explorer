@@ -15,12 +15,14 @@ export interface TableRow {
   plan?: number
   actual?: number
   cells?: (Cell | null)[]
-  kind: 'group' | 'child' | 'outflow' | 'net' | 'balance' | 'account' | 'minBeforeIncome'
+  kind: 'group' | 'child' | 'outflow' | 'net' | 'balance' | 'account' | 'cardDetail' | 'minBeforeIncome'
   groupKey?: GroupKey
   /** Balance row with an account breakdown: the key its expand toggle uses. */
   expandKey?: ExpandKey
   /** Account rows: the engine row they come from. */
   account?: AccountBalanceRow
+  /** Card detail sub-rows: which card detail array they show (the card account is in `account`). */
+  detail?: 'payment' | 'installments' | 'remaining'
   /** Account rows: which table row they break down (end-of-month Balance or Min. before income). */
   breakdown?: 'balance' | 'minBeforeIncome'
   /** Min. before income row: per month, the day of the lowest balance and the income it precedes. */
@@ -117,6 +119,16 @@ export function buildTableRows(result: ProjectionResult, expanded: ReadonlySet<E
         account: a,
         breakdown: 'balance',
       })
+      if (a.card) {
+        const c = a.card
+        const sub = (detail: NonNullable<TableRow['detail']>, label: string, values: number[]) =>
+          rows.push({ key: `cardDetail:${a.id}:${detail}`, label, values, kind: 'cardDetail', account: a, detail })
+        sub('payment', '↳ Payment', c.paymentPrimary)
+        if (c.hasInstallments) {
+          sub('installments', '↳ of which installments', c.installmentsPrimary)
+          sub('remaining', '↳ Installments pending', c.installmentsRemainingPrimary)
+        }
+      }
     }
   }
   rows.push({

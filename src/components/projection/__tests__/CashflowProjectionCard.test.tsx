@@ -421,6 +421,72 @@ describe('CashflowProjectionCard', () => {
       expect(cells('3')[3].textContent).toMatch(/0/)
     })
 
+    describe('card detail sub-rows', () => {
+      const ids = () => screen.getAllByTestId(/^projection-row-/).map((r) => r.getAttribute('data-testid')!.replace('projection-row-', ''))
+      const detailCells = (d: string) => within(screen.getByTestId(`projection-row-cardDetail:3:${d}`)).getAllByRole('cell')
+
+      it('appear right after the card row only when Balance is expanded', async () => {
+        renderCard(makeProjection())
+        expect(screen.queryByTestId('projection-row-cardDetail:3:payment')).not.toBeInTheDocument()
+        await expandBalance()
+        const order = ids()
+        const i = order.indexOf('account:3')
+        expect(order.slice(i, i + 5)).toEqual(['account:3', 'cardDetail:3:payment', 'cardDetail:3:installments', 'cardDetail:3:remaining', 'account:unassigned'])
+        expect(screen.getByTestId('projection-row-cardDetail:3:payment')).toHaveTextContent('↳ Payment')
+        expect(screen.getByTestId('projection-row-cardDetail:3:installments')).toHaveTextContent('↳ of which installments')
+        expect(screen.getByTestId('projection-row-cardDetail:3:remaining')).toHaveTextContent('↳ Installments pending')
+      })
+
+      it('are not repeated under the Min. before income rows', async () => {
+        renderCard(makeProjection())
+        const user = userEvent.setup()
+        await user.click(screen.getByRole('button', { name: 'Expand Min. before income' }))
+        expect(screen.queryByTestId('projection-row-cardDetail:3:payment')).not.toBeInTheDocument()
+      })
+
+      it('show primary-currency values, dashes for zero, empty Plan/Actual and no red', async () => {
+        renderCard(makeProjection())
+        await expandBalance()
+        const pay = detailCells('payment')
+        expect(pay[0]).toBeEmptyDOMElement()
+        expect(pay[1]).toBeEmptyDOMElement()
+        expect(pay[2].textContent).toMatch(/400/)
+        expect(pay[3].textContent).toBe('–')
+        expect(pay[4].textContent).toMatch(/150/)
+        expect(detailCells('installments')[2].textContent).toMatch(/100/)
+        expect(detailCells('remaining')[4].textContent).toMatch(/250/)
+        for (const c of pay) expect(c).not.toHaveStyle({ color: '#f28b82' })
+      })
+
+      it('hides installment rows when the card has none', async () => {
+        const rows = RESULT.accountBalances.rows.map((r) => (r.card ? { ...r, card: { ...r.card, hasInstallments: false } } : r))
+        renderCard(withBalances({ rows }))
+        await expandBalance()
+        expect(screen.getByTestId('projection-row-cardDetail:3:payment')).toBeInTheDocument()
+        expect(screen.queryByTestId('projection-row-cardDetail:3:installments')).not.toBeInTheDocument()
+        expect(screen.queryByTestId('projection-row-cardDetail:3:remaining')).not.toBeInTheDocument()
+      })
+
+      it('shows the card-currency amount in the tooltip only when it differs', async () => {
+        const rows = RESULT.accountBalances.rows.map((r) =>
+          r.card ? { ...r, currency: 'USD', card: { ...r.card, payment: [440, 0, 165], paymentPrimary: [400, 0, 150] } } : r)
+        renderCard(withBalances({ rows }))
+        await expandBalance()
+        expect(detailCells('payment')[2].getAttribute('title')).toMatch(/440/)
+      })
+
+      it('has no tooltip when the card is in the primary currency', async () => {
+        renderCard(makeProjection())
+        await expandBalance()
+        expect(detailCells('payment')[2]).not.toHaveAttribute('title')
+      })
+
+      it('is explained in the legend', () => {
+        renderCard(makeProjection())
+        expect(screen.getByTestId('projection-legend')).toHaveTextContent('Under each card: its monthly payment')
+      })
+    })
+
     it('labels cards with a tag and the unassigned row as Unassigned', async () => {
       renderCard(makeProjection())
       await expandBalance()
