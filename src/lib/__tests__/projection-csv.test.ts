@@ -24,4 +24,16 @@ describe('buildProjectionCSV', () => {
     expect(csv).toContain('  Netflix,50.00,50.00,50.00,80.00,80.00')
     expect(csv.split('\r\n')).toHaveLength(1 + 4 + 1 + 2 + 1 + 2 + 3)
   })
+
+  it('includes the account rows, indented, when Balance is expanded', () => {
+    const lines = buildProjectionCSV(RESULT, new Set(['balance'])).split('\r\n')
+    const i = lines.indexOf('Balance,,,850.00,570.00,-1250.00')
+    expect(lines.slice(i + 1)).toEqual([
+      '  Checking,,,900.00,1500.00,-200.00',
+      '  Dollar savings,,,460.00,460.00,460.00',
+      '  Visa,,,-400.00,0.00,-100.00',
+      '  Unassigned,,,10.00,10.00,10.00',
+    ])
+    expect(buildProjectionCSV(RESULT, new Set(['payments'])).split('\r\n')).not.toContain('  Checking,,,900.00,1500.00,-200.00')
+  })
 })

@@ -3,6 +3,11 @@ import type { Cell, ProjectionResult } from 'firefly-cashflow-engine'
 
 export type GroupKey = 'income' | 'variable' | 'bills' | 'payments'
 
+/** Rows that can be expanded: the four groups plus the Balance row (per-account breakdown). */
+export type ExpandKey = GroupKey | 'balance'
+
+export type AccountBalanceRow = NonNullable<ProjectionResult['accountBalances']>['rows'][number]
+
 export interface TableRow {
   key: string
   label: string
@@ -10,8 +15,12 @@ export interface TableRow {
   plan?: number
   actual?: number
   cells?: (Cell | null)[]
-  kind: 'group' | 'child' | 'outflow' | 'net' | 'balance'
+  kind: 'group' | 'child' | 'outflow' | 'net' | 'balance' | 'account'
   groupKey?: GroupKey
+  /** Balance row with an account breakdown: the key its expand toggle uses. */
+  expandKey?: ExpandKey
+  /** Account rows: the engine row they come from. */
+  account?: AccountBalanceRow
 }
 
 export const GROUP_LABELS: Record<GroupKey, string> = {
@@ -46,7 +55,7 @@ export function columnLabels(months: string[]): string[] {
 }
 
 /** Rows visible in the table given the expanded groups (also used by the CSV). */
-export function buildTableRows(result: ProjectionResult, expanded: ReadonlySet<GroupKey>): TableRow[] {
+export function buildTableRows(result: ProjectionResult, expanded: ReadonlySet<ExpandKey>): TableRow[] {
   const rows: TableRow[] = []
   for (const key of GROUP_ORDER) {
     const section = result[key]
@@ -85,6 +94,24 @@ export function buildTableRows(result: ProjectionResult, expanded: ReadonlySet<G
     actual: result.currentMonth.actual.net,
     kind: 'net',
   })
-  rows.push({ key: 'balance', label: 'Balance', values: result.balance, kind: 'balance' })
+  const accounts = result.accountBalances?.rows ?? []
+  rows.push({
+    key: 'balance',
+    label: 'Balance',
+    values: result.balance,
+    kind: 'balance',
+    expandKey: accounts.length > 0 ? 'balance' : undefined,
+  })
+  if (accounts.length > 0 && expanded.has('balance')) {
+    for (const a of accounts) {
+      rows.push({
+        key: `account:${a.id}`,
+        label: a.kind === 'unassigned' ? 'Unassigned' : a.name,
+        values: a.endOfMonthPrimary,
+        kind: 'account',
+        account: a,
+      })
+    }
+  }
   return rows
 }
