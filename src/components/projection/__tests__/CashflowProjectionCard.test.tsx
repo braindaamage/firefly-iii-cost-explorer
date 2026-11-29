@@ -90,6 +90,15 @@ describe('CashflowProjectionCard', () => {
     expect(payment[1].getAttribute('title')).toContain('2026-12-21')
   })
 
+  it('shows a legend under the table explaining the cell formats', () => {
+    renderCard(makeProjection())
+    const legend = screen.getByTestId('projection-legend')
+    expect(legend).toHaveTextContent(/automatic/)
+    expect(legend).toHaveTextContent(/manual/)
+    expect(legend).toHaveTextContent(/estimated/)
+    expect(legend).toHaveTextContent(/negative balance/)
+  })
+
   it('renders meta line with history, rates and starting balance', () => {
     renderCard(makeProjection())
     const meta = screen.getByTestId('projection-meta').textContent ?? ''
