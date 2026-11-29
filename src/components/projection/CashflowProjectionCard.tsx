@@ -679,6 +679,22 @@ export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowP
           />
           <HorizonInput value={projection.horizonMonths} onChange={projection.setHorizonMonths} />
         </div>
+        <label style={{ ...mutedStyle, display: 'flex', alignItems: 'center', gap: '6px' }}>
+          Scenario
+          <select
+            aria-label="Scenario"
+            value={projection.scenario}
+            onChange={(e) => projection.setScenario(e.target.value)}
+            style={{ ...buttonStyle, backgroundColor: '#1e1e1e' }}
+          >
+            <option value="base">Base</option>
+            {projection.scenarios.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
         <div style={{ ...mutedStyle, display: 'flex', alignItems: 'center', gap: '6px' }}>
           Range
           <Segmented label="Range mode" options={RANGE_MODES} value={projection.rangeMode} onChange={projection.setRangeMode} />
@@ -711,7 +727,7 @@ export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowP
         <button
           type="button"
           disabled={!result}
-          onClick={() => result && exportProjectionCSV(result, expanded)}
+          onClick={() => result && exportProjectionCSV(result, expanded, projection.scenario)}
           style={{ ...buttonStyle, opacity: result ? 1 : 0.5 }}
         >
           Export CSV
@@ -771,6 +787,22 @@ export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowP
             </span>
             <span>Starting balance: {fmt(result.startingBalance)}</span>
           </div>
+
+          {projection.scenarioInfo && (
+            <div
+              data-testid="projection-scenario"
+              style={{
+                ...mutedStyle,
+                color: '#fdd663',
+                borderLeft: '3px solid #fbbc04',
+                backgroundColor: 'rgba(251, 188, 4, 0.08)',
+                padding: '6px 10px',
+              }}
+            >
+              Scenario: {projection.scenarioInfo.name} · based on {projection.scenarioInfo.basedOn} ·{' '}
+              {projection.scenarioInfo.changes} changes
+            </div>
+          )}
 
           <ProjectionTable result={result} expanded={expanded} onToggle={toggle} />
           <ProjectionLegend />

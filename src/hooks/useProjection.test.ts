@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
-import { useProjection } from './useProjection'
+import { useProjection, SCENARIO_STORAGE_KEY } from './useProjection'
 import { CONFIG, RESULT } from '../components/projection/__tests__/fixtures'
 
 vi.mock('firefly-cashflow-engine', () => ({
@@ -22,6 +22,8 @@ vi.mock('firefly-cashflow-engine', () => ({
   readConfig: vi.fn(),
   writeConfig: vi.fn(),
   loadProjectionData: vi.fn(),
+  readScenarioIndex: vi.fn(),
+  scenarioDiff: vi.fn(),
   computeProjection: vi.fn(),
 }))
 
@@ -41,7 +43,9 @@ async function engine() {
 describe('useProjection', () => {
   beforeEach(async () => {
     vi.clearAllMocks()
+    window.localStorage.clear()
     const e = await engine()
+    vi.mocked(e.readScenarioIndex).mockResolvedValue({ version: 1, rev: 0, updatedAt: '', scenarios: [] })
     vi.mocked(e.readConfig).mockResolvedValue(CONFIG)
     vi.mocked(e.loadProjectionData).mockResolvedValue(DATA as never)
     vi.mocked(e.computeProjection).mockReturnValue(RESULT)
@@ -106,5 +110,91 @@ describe('useProjection', () => {
     expect(e.writeConfig).toHaveBeenCalledWith({ fake: 'client' }, next)
     await waitFor(() => expect(result.current.config.historyMonths).toBe(9))
     expect(e.loadProjectionData).toHaveBeenLastCalledWith(expect.objectContaining({ config: next }))
+  })
+
+  describe('scenarios', () => {
+    const INDEX = {
+      version: 1 as const,
+      rev: 1,
+      updatedAt: '',
+      scenarios: [
+        { id: 'zeta', name: 'Zeta', basedOn: 'alpha', createdAt: '', updatedAt: '' },
+        { id: 'alpha', name: 'Alpha', basedOn: 'base', createdAt: '', updatedAt: '' },
+        { id: 'blank', name: 'Blank', basedOn: null, createdAt: '', updatedAt: '' },
+      ],
+    }
+
+    beforeEach(async () => {
+      const e = await engine()
+      vi.mocked(e.readScenarioIndex).mockResolvedValue(INDEX as never)
+      vi.mocked(e.scenarioDiff).mockResolvedValue({
+        basedOn: 'alpha',
+        upserts: [{ item: { id: 'a' }, change: 'added' }, { item: { id: 'b' }, change: 'modified' }],
+        removedIds: ['c'],
+      } as never)
+    })
+
+    it('defaults to Base, sorts scenarios by name and passes scenario base to the engine', async () => {
+      const e = await engine()
+      const { result } = renderHook(() => useProjection(BASE_URL, 'tok', TODAY), { wrapper: makeWrapper() })
+      await waitFor(() => expect(result.current.status).toBe('ok'))
+      expect(result.current.scenario).toBe('base')
+      expect(result.current.scenarios.map((s) => s.name)).toEqual(['Alpha', 'Blank', 'Zeta'])
+      expect(result.current.scenarioInfo).toBeNull()
+      expect(e.loadProjectionData).toHaveBeenCalledWith(expect.objectContaining({ scenario: 'base' }))
+      expect(e.scenarioDiff).not.toHaveBeenCalled()
+    })
+
+    it('reloads with the selected scenario, persists it and exposes the diff info', async () => {
+      const e = await engine()
+      const { result } = renderHook(() => useProjection(BASE_URL, 'tok', TODAY), { wrapper: makeWrapper() })
+      await waitFor(() => expect(result.current.status).toBe('ok'))
+      act(() => result.current.setScenario('zeta'))
+      await waitFor(() => expect(result.current.scenarioInfo).not.toBeNull())
+      expect(e.loadProjectionData).toHaveBeenLastCalledWith(expect.objectContaining({ scenario: 'zeta' }))
+      expect(e.scenarioDiff).toHaveBeenCalledWith({ fake: 'client' }, 'zeta')
+      expect(result.current.scenarioInfo).toEqual({ name: 'Zeta', basedOn: 'Alpha', changes: 3 })
+      expect(window.localStorage.getItem(SCENARIO_STORAGE_KEY)).toBe('zeta')
+    })
+
+    it('names the origin Base or empty', async () => {
+      const e = await engine()
+      vi.mocked(e.scenarioDiff).mockResolvedValueOnce({ basedOn: 'base', upserts: [], removedIds: [] } as never)
+      window.localStorage.setItem(SCENARIO_STORAGE_KEY, 'alpha')
+      const { result } = renderHook(() => useProjection(BASE_URL, 'tok', TODAY), { wrapper: makeWrapper() })
+      await waitFor(() => expect(result.current.scenarioInfo).toEqual({ name: 'Alpha', basedOn: 'Base', changes: 0 }))
+      vi.mocked(e.scenarioDiff).mockResolvedValueOnce({ basedOn: null, upserts: [], removedIds: ['x'] } as never)
+      act(() => result.current.setScenario('blank'))
+      await waitFor(() => expect(result.current.scenarioInfo).toEqual({ name: 'Blank', basedOn: 'empty', changes: 1 }))
+    })
+
+    it('restores the persisted scenario on mount', async () => {
+      const e = await engine()
+      window.localStorage.setItem(SCENARIO_STORAGE_KEY, 'alpha')
+      const { result } = renderHook(() => useProjection(BASE_URL, 'tok', TODAY), { wrapper: makeWrapper() })
+      await waitFor(() => expect(result.current.status).toBe('ok'))
+      expect(result.current.scenario).toBe('alpha')
+      expect(e.loadProjectionData).toHaveBeenCalledTimes(1)
+      expect(e.loadProjectionData).toHaveBeenCalledWith(expect.objectContaining({ scenario: 'alpha' }))
+    })
+
+    it('falls back to Base when the stored scenario no longer exists, without requesting it', async () => {
+      const e = await engine()
+      window.localStorage.setItem(SCENARIO_STORAGE_KEY, 'gone')
+      const { result } = renderHook(() => useProjection(BASE_URL, 'tok', TODAY), { wrapper: makeWrapper() })
+      await waitFor(() => expect(result.current.status).toBe('ok'))
+      expect(result.current.scenario).toBe('base')
+      expect(e.loadProjectionData).toHaveBeenCalledTimes(1)
+      expect(e.loadProjectionData).toHaveBeenCalledWith(expect.objectContaining({ scenario: 'base' }))
+    })
+
+    it('falls back to Base when the index cannot be read', async () => {
+      const e = await engine()
+      vi.mocked(e.readScenarioIndex).mockRejectedValue(new Error('boom'))
+      window.localStorage.setItem(SCENARIO_STORAGE_KEY, 'alpha')
+      const { result } = renderHook(() => useProjection(BASE_URL, 'tok', TODAY), { wrapper: makeWrapper() })
+      await waitFor(() => expect(result.current.status).toBe('ok'))
+      expect(result.current.scenario).toBe('base')
+    })
   })
 })

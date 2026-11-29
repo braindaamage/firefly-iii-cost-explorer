@@ -1,5 +1,7 @@
-import { describe, it, expect } from 'vitest'
-import { buildProjectionCSV } from '../projection-csv'
+import { describe, it, expect, vi } from 'vitest'
+import { buildProjectionCSV, exportProjectionCSV } from '../projection-csv'
+import { downloadCSV } from '../csv-export'
+vi.mock('../csv-export', async (orig) => ({ ...(await orig<typeof import('../csv-export')>()), downloadCSV: vi.fn() }))
 import { RESULT } from '../../components/projection/__tests__/fixtures'
 
 describe('buildProjectionCSV', () => {
@@ -58,5 +60,17 @@ describe('buildProjectionCSV', () => {
       '  Visa,,,-400.00,-420.00,-400.00',
       '  Unassigned,,,10.00,10.00,10.00',
     ])
+  })
+})
+
+describe('exportProjectionCSV filename', () => {
+  it('has no scenario part for Base and includes the id otherwise', () => {
+    exportProjectionCSV(RESULT, new Set())
+    exportProjectionCSV(RESULT, new Set(), 'base')
+    exportProjectionCSV(RESULT, new Set(), 'plan-b')
+    const names = vi.mocked(downloadCSV).mock.calls.map((c) => c[1])
+    expect(names[0]).toMatch(/^cost-explorer-cashflow-projection-\d{4}-\d{2}-\d{2}\.csv$/)
+    expect(names[1]).toBe(names[0])
+    expect(names[2]).toMatch(/^cost-explorer-cashflow-projection-plan-b-\d{4}-\d{2}-\d{2}\.csv$/)
   })
 })
