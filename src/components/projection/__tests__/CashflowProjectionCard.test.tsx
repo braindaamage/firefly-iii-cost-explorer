@@ -106,6 +106,43 @@ describe('CashflowProjectionCard', () => {
     expect(cells[2]).not.toHaveAttribute('data-negative')
   })
 
+  describe('Min. before income row', () => {
+    const cells = () => within(screen.getByTestId('projection-row-minBeforeIncome')).getAllByRole('cell')
+
+    it('comes right after Balance with empty Plan/Actual and the engine values', () => {
+      renderCard(makeProjection())
+      const ids = screen.getAllByRole('row').map((r) => r.getAttribute('data-testid')).filter(Boolean)
+      expect(ids.indexOf('projection-row-minBeforeIncome')).toBe(ids.indexOf('projection-row-balance') + 1)
+      expect(screen.getByTestId('projection-row-minBeforeIncome')).toHaveTextContent('Min. before income')
+      const c = cells()
+      expect(c[0]).toBeEmptyDOMElement()
+      expect(c[1]).toBeEmptyDOMElement()
+      expect(c[2].textContent).toMatch(/800/)
+      expect(c[4].textContent).toMatch(/300/)
+    })
+
+    it('goes after the account rows when Balance is expanded', async () => {
+      renderCard(makeProjection())
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Expand Balance' }))
+      const ids = screen.getAllByRole('row').map((r) => r.getAttribute('data-testid')).filter(Boolean)
+      expect(ids.indexOf('projection-row-minBeforeIncome')).toBe(ids.indexOf('projection-row-account:unassigned') + 1)
+    })
+
+    it('paints negative values red', () => {
+      renderCard(makeProjection())
+      expect(cells()[3]).toHaveAttribute('data-negative', 'true')
+      expect(cells()[3]).toHaveStyle({ color: '#f28b82' })
+      expect(cells()[2]).not.toHaveAttribute('data-negative')
+    })
+
+    it('explains each cell in its tooltip, with variants for missing dates', () => {
+      renderCard(makeProjection())
+      expect(cells()[2]).toHaveAttribute('title', 'Lowest total balance on 2026-11-25 before the income of 2026-11-30')
+      expect(cells()[3]).toHaveAttribute('title', 'Lowest total balance on 2026-12-20 before the income of 2026-12-28')
+      expect(cells()[4]).toHaveAttribute('title', "Lowest total balance before the month's income (no income this month)")
+    })
+  })
+
   it('marks manual, estimated and range cells with tooltips', async () => {
     const user = userEvent.setup()
     renderCard(makeProjection())
@@ -135,6 +172,7 @@ describe('CashflowProjectionCard', () => {
     expect(legend).toHaveTextContent(/negative balance/)
     expect(legend).toHaveTextContent(/Plan \/ Actual \/ Pending: current month as planned, real so far in Firefly/)
     expect(legend).toHaveTextContent(/actual over plan/)
+    expect(legend).toHaveTextContent(/Min\. before income: lowest total balance of the month before its main income/)
   })
 
   it('renders meta line with history, rates and starting balance', () => {

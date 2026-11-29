@@ -10,6 +10,7 @@ export const CONFIG: CashflowConfig = {
   debtLinks: [],
   fxOverrides: {},
   rangeMode: 'mid',
+  holidays: [],
   accounts: { incomeAccountId: '1', operatingAccountIds: ['1'], defaultAccountId: '1', cards: [] },
 }
 
@@ -76,6 +77,7 @@ export const RESULT: ProjectionResult = {
   outflow: [150, 3280, 1180],
   net: [-150, -280, 1820],
   balance: [850, 570, -1250],
+  minBeforeIncome: { value: [800, -50, 300], date: ['2026-11-25', '2026-12-20', null], incomeDate: ['2026-11-30', '2026-12-28', null] },
   startingBalance: 1000,
   debts: [
     { id: 'd1', label: 'Aplazamientos AEAT', kind: 'installments', startRemaining: 2000, remaining: [2000, 500, 0], payoffMonth: '2027-01' },

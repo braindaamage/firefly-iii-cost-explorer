@@ -150,6 +150,14 @@ function cellTitle(cell: Cell | null | undefined, fmt: (n: number) => string): s
   return parts.length ? parts.join(' · ') : undefined
 }
 
+/** Tooltip of a Min. before income cell: the day of the lowest total balance and the income it precedes. */
+function minBeforeIncomeTitle(date: string | null | undefined, incomeDate: string | null | undefined): string {
+  const on = date ? ` on ${date}` : ''
+  if (incomeDate) return `Lowest total balance${on} before the income of ${incomeDate}`
+  if (date) return `Lowest total balance on ${date} (no income this month)`
+  return "Lowest total balance before the month's income (no income this month)"
+}
+
 const NEGATIVE_COLOR = '#f28b82'
 const BALANCE_BG = '#252525'
 const ACCOUNT_BG = '#222'
@@ -157,7 +165,7 @@ const ACCOUNT_BG = '#222'
 /** Negative balances are red; a card going negative is just its debt, so it stays neutral. */
 function isNegativeBalance(row: TableRow, value: number): boolean {
   if (value >= 0) return false
-  if (row.kind === 'balance') return true
+  if (row.kind === 'balance' || row.kind === 'minBeforeIncome') return true
   return row.kind === 'account' && row.account?.kind !== 'card'
 }
 
@@ -364,7 +372,13 @@ function ProjectionTable({
                   return (
                     <td
                       key={result.months[i]}
-                      title={isAccount ? accountCellTitle(row.account!, i, result) : cellTitle(cell, fmt)}
+                      title={
+                        isAccount
+                          ? accountCellTitle(row.account!, i, result)
+                          : row.kind === 'minBeforeIncome'
+                            ? minBeforeIncomeTitle(row.minDates?.[i], row.incomeDates?.[i])
+                            : cellTitle(cell, fmt)
+                      }
                       data-manual={cell?.manual ? 'true' : undefined}
                       data-estimated={cell?.estimated ? 'true' : undefined}
                       data-range={cell?.range ? 'true' : undefined}
@@ -372,7 +386,7 @@ function ProjectionTable({
                       data-testid={i === 0 ? 'projection-pending-cell' : undefined}
                       style={i === 0 ? { ...valueCellStyle(row, v, cell), ...separator } : valueCellStyle(row, v, cell)}
                     >
-                      {v === 0 && row.kind !== 'net' && row.kind !== 'balance' && !isAccount ? '–' : fmt(v)}
+                      {v === 0 && row.kind !== 'net' && row.kind !== 'balance' && row.kind !== 'minBeforeIncome' && !isAccount ? '–' : fmt(v)}
                     </td>
                   )
                 })}
@@ -422,6 +436,9 @@ function ProjectionLegend() {
       <span style={item}>
         <span aria-hidden="true" style={{ ...sample, color: '#9aa0a6' }}>▶</span>
         Balance: expand to see each account&apos;s end-of-month balance (cards included; sum = Balance)
+      </span>
+      <span style={item}>
+        Min. before income: lowest total balance of the month before its main income (Balance already includes an end-of-month salary)
       </span>
       <span style={item}>hover a cell for dates, items and range</span>
     </div>

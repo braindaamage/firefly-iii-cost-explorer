@@ -15,12 +15,15 @@ export interface TableRow {
   plan?: number
   actual?: number
   cells?: (Cell | null)[]
-  kind: 'group' | 'child' | 'outflow' | 'net' | 'balance' | 'account'
+  kind: 'group' | 'child' | 'outflow' | 'net' | 'balance' | 'account' | 'minBeforeIncome'
   groupKey?: GroupKey
   /** Balance row with an account breakdown: the key its expand toggle uses. */
   expandKey?: ExpandKey
   /** Account rows: the engine row they come from. */
   account?: AccountBalanceRow
+  /** Min. before income row: per month, the day of the lowest balance and the income it precedes. */
+  minDates?: (string | null)[]
+  incomeDates?: (string | null)[]
 }
 
 export const GROUP_LABELS: Record<GroupKey, string> = {
@@ -113,5 +116,13 @@ export function buildTableRows(result: ProjectionResult, expanded: ReadonlySet<E
       })
     }
   }
+  rows.push({
+    key: 'minBeforeIncome',
+    label: 'Min. before income',
+    values: result.minBeforeIncome.value,
+    kind: 'minBeforeIncome',
+    minDates: result.minBeforeIncome.date,
+    incomeDates: result.minBeforeIncome.incomeDate,
+  })
   return rows
 }
