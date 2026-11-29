@@ -639,6 +639,52 @@ function WarningsSection({ result }: { result: ProjectionResult }) {
 
 // ─── Card ─────────────────────────────────────────────────────────────────────
 
+function MilestonesLine({ result, fmt }: { result: ProjectionResult; fmt: (n: number) => string }) {
+  const m = result.milestones as ProjectionResult['milestones'] | undefined
+  if (!m) return null
+  const last = result.months[result.months.length - 1]
+  const red = '#f28b82'
+  const segments: { key: string; text: string; color?: string }[] = []
+  for (const d of m.debts) {
+    segments.push({
+      key: `debt-${d.id}`,
+      text:
+        d.beyondHorizon || !d.payoffMonth
+          ? `${d.label} → beyond ${monthLabel(last)}`
+          : `${d.label} → ${monthLabel(d.payoffMonth)}`,
+    })
+  }
+  segments.push(
+    m.cashPositiveFrom
+      ? { key: 'cash', text: `Cash ≥ 0 from ${monthLabel(m.cashPositiveFrom)}` }
+      : { key: 'cash', text: 'Cash ≥ 0: not within horizon', color: red },
+  )
+  segments.push({
+    key: 'worst',
+    text: `Worst cash ${fmt(m.worstCash.value)} (${monthLabel(m.worstCash.month)})`,
+    color: m.worstCash.value < 0 ? red : undefined,
+  })
+  segments.push({
+    key: 'savings',
+    text: m.savings
+      ? `Avg surplus after debts +${fmt(m.savings.monthlyAverage)}/mo (${m.savings.months} mo)`
+      : 'no debt-free months in horizon',
+  })
+  return (
+    <div data-testid="projection-milestones" style={mutedStyle}>
+      Milestones:{' '}
+      {segments.map((seg, i) => (
+        <span key={seg.key}>
+          {i > 0 && ' · '}
+          <span data-testid="projection-milestone" style={seg.color ? { color: seg.color } : undefined}>
+            {seg.text}
+          </span>
+        </span>
+      ))}
+    </div>
+  )
+}
+
 export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowProjectionCardProps) {
   const breakpoint = useBreakpoint()
   const [expanded, setExpanded] = useState<ReadonlySet<ExpandKey>>(() => new Set(DEFAULT_EXPANDED))
@@ -813,6 +859,8 @@ export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowP
               {projection.scenarioInfo.changes} changes
             </div>
           )}
+
+          <MilestonesLine result={result} fmt={fmt} />
 
           <ProjectionTable result={result} expanded={expanded} onToggle={toggle} />
           <ProjectionLegend />

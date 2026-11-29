@@ -131,6 +131,16 @@ export const RESULT: ProjectionResult = {
     checkMinBeforeIncome: [0, 0, 0],
     assignments: [],
   },
+  milestones: {
+    debts: [
+      { id: 'd1', label: 'Car loan', payoffMonth: '2026-12', beyondHorizon: false },
+      { id: 'd2', label: 'Mortgage', payoffMonth: null, beyondHorizon: true },
+    ],
+    cashPositiveFrom: '2026-12',
+    totalPositiveFrom: null,
+    worstCash: { value: -20, month: '2026-12' },
+    savings: { monthlyAverage: 350, months: 2, fromMonth: '2026-12' },
+  },
   warnings: [
     { code: 'negativeBalance', month: '2027-01', amount: -1250, message: 'Balance goes negative in Jan 27' },
     { code: 'noHistory', message: 'No history available' },
