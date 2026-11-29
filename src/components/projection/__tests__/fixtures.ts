@@ -111,6 +111,7 @@ export const RESULT: ProjectionResult = {
         minBeforeIncome: [-400, -420, -400], minBeforeIncomePrimary: [-400, -420, -400],
         card: {
           payment: [400, 0, 150], paymentPrimary: [400, 0, 150],
+          paymentActual: [0, 0, 0], paymentActualPrimary: [0, 0, 0],
           installments: [100, 0, 50], installmentsPrimary: [100, 0, 50],
           installmentsRemaining: [300, 300, 250], installmentsRemainingPrimary: [300, 300, 250],
           hasInstallments: true,
