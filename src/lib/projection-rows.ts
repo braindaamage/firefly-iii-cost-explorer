@@ -1,0 +1,64 @@
+import { format } from 'date-fns'
+import type { Cell, ProjectionResult } from 'firefly-cashflow-engine'
+
+export type GroupKey = 'income' | 'variable' | 'bills' | 'payments'
+
+export interface TableRow {
+  key: string
+  label: string
+  values: number[]
+  cells?: (Cell | null)[]
+  kind: 'group' | 'child' | 'outflow' | 'net' | 'balance'
+  groupKey?: GroupKey
+}
+
+export const GROUP_LABELS: Record<GroupKey, string> = {
+  income: 'Income',
+  variable: 'Variable spending',
+  bills: 'Subscriptions',
+  payments: 'Planned payments',
+}
+
+export const GROUP_ORDER: GroupKey[] = ['income', 'variable', 'bills', 'payments']
+
+export const DEFAULT_EXPANDED: GroupKey[] = ['payments']
+
+function monthDate(month: string): Date {
+  const [y, m] = month.split('-').map(Number)
+  return new Date(y, m - 1, 1)
+}
+
+/** `2026-11` → `Nov 26` */
+export function monthLabel(month: string): string {
+  return format(monthDate(month), 'MMM yy')
+}
+
+/** Column headers: the first column is the partial current month. */
+export function columnLabels(months: string[]): string[] {
+  return months.map((m, i) => (i === 0 ? `Rest of ${format(monthDate(m), 'MMM')}` : monthLabel(m)))
+}
+
+/** Rows visible in the table given the expanded groups (also used by the CSV). */
+export function buildTableRows(result: ProjectionResult, expanded: ReadonlySet<GroupKey>): TableRow[] {
+  const rows: TableRow[] = []
+  for (const key of GROUP_ORDER) {
+    const section = result[key]
+    rows.push({ key, label: GROUP_LABELS[key], values: section.total, kind: 'group', groupKey: key })
+    if (expanded.has(key)) {
+      for (const r of section.rows) {
+        rows.push({
+          key: `${key}:${r.id}`,
+          label: r.label,
+          values: r.values,
+          cells: r.cells,
+          kind: 'child',
+          groupKey: key,
+        })
+      }
+    }
+  }
+  rows.push({ key: 'outflow', label: 'Outflow', values: result.outflow, kind: 'outflow' })
+  rows.push({ key: 'net', label: 'Net', values: result.net, kind: 'net' })
+  rows.push({ key: 'balance', label: 'Balance', values: result.balance, kind: 'balance' })
+  return rows
+}
