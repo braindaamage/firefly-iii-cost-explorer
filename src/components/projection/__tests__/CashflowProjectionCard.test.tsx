@@ -43,11 +43,47 @@ function renderCard(projection: UseProjectionResult) {
 describe('CashflowProjectionCard', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('renders month columns with "Rest of" for the first one', () => {
+  it('renders the current month as Plan/Actual/Pending followed by the future months', () => {
     renderCard(makeProjection())
     const cols = screen.getAllByTestId('projection-column').map((c) => c.textContent)
-    expect(cols).toEqual(['Rest of Nov', 'Dec 26', 'Jan 27'])
+    expect(cols).toEqual(['Nov 26', 'Dec 26', 'Jan 27'])
+    expect(screen.getByTestId('projection-col-plan')).toHaveTextContent('Plan')
+    expect(screen.getByTestId('projection-col-actual')).toHaveTextContent('Actual')
+    expect(screen.getByTestId('projection-col-pending')).toHaveTextContent('Pending')
+    expect(screen.getAllByTestId('projection-column')[0]).toHaveAttribute('colspan', '3')
     expect(screen.getByText('Cash flow projection')).toBeInTheDocument()
+  })
+
+  it('renders plan and actual cells in order before the pending cell', () => {
+    renderCard(makeProjection())
+    const cells = within(screen.getByTestId('projection-row-variable')).getAllByRole('cell')
+    expect(cells).toHaveLength(5)
+    expect(cells[0]).toHaveTextContent(/400/)
+    expect(cells[1]).toHaveTextContent(/450/)
+    expect(cells[2]).toHaveTextContent(/100/)
+    expect(cells[2]).toHaveStyle({ borderRight: '1px solid #3c4043' })
+    expect(cells[3]).toHaveTextContent(/600/)
+    const balance = within(screen.getByTestId('projection-row-balance')).getAllByRole('cell')
+    expect(balance[0]).toBeEmptyDOMElement()
+    expect(balance[1]).toBeEmptyDOMElement()
+    const net = within(screen.getByTestId('projection-row-net')).getAllByRole('cell')
+    expect(net[0]).toHaveTextContent(/1,?050/)
+    expect(net[1]).toHaveTextContent(/1,?000/)
+  })
+
+  it('marks an outflow actual above plan in red with an over-plan title, and not income or on-plan rows', () => {
+    renderCard(makeProjection())
+    const variable = within(screen.getByTestId('projection-row-variable')).getAllByRole('cell')
+    expect(variable[1]).toHaveAttribute('data-over-plan', 'true')
+    expect(variable[1]).toHaveStyle({ color: '#f28b82' })
+    expect(variable[1].getAttribute('title')).toMatch(/^Over plan by .*50/)
+    expect(variable[0]).not.toHaveStyle({ color: '#f28b82' })
+    const outflow = within(screen.getByTestId('projection-row-outflow')).getAllByRole('cell')
+    expect(outflow[1]).toHaveAttribute('data-over-plan', 'true')
+    const income = within(screen.getByTestId('projection-row-income')).getAllByRole('cell')
+    expect(income[1]).not.toHaveAttribute('data-over-plan')
+    const bills = within(screen.getByTestId('projection-row-bills')).getAllByRole('cell')
+    expect(bills[1]).not.toHaveAttribute('title')
   })
 
   it('collapses groups by default except Planned payments, and toggles them', async () => {
@@ -65,9 +101,9 @@ describe('CashflowProjectionCard', () => {
   it('shows negative balance in red', () => {
     renderCard(makeProjection())
     const cells = within(screen.getByTestId('projection-row-balance')).getAllByRole('cell')
-    expect(cells[2]).toHaveAttribute('data-negative', 'true')
-    expect(cells[2]).toHaveStyle({ color: '#f28b82' })
-    expect(cells[0]).not.toHaveAttribute('data-negative')
+    expect(cells[4]).toHaveAttribute('data-negative', 'true')
+    expect(cells[4]).toHaveStyle({ color: '#f28b82' })
+    expect(cells[2]).not.toHaveAttribute('data-negative')
   })
 
   it('marks manual, estimated and range cells with tooltips', async () => {
@@ -76,18 +112,18 @@ describe('CashflowProjectionCard', () => {
     await user.click(screen.getByRole('button', { name: 'Expand Variable spending' }))
 
     const food = within(screen.getByTestId('projection-row-variable:Food')).getAllByRole('cell')
-    expect(food[0]).toHaveAttribute('data-estimated', 'true')
-    expect(food[0]).toHaveStyle({ color: '#f9ab00' })
+    expect(food[2]).toHaveAttribute('data-estimated', 'true')
+    expect(food[2]).toHaveStyle({ color: '#f9ab00' })
 
     const travel = within(screen.getByTestId('projection-row-variable:Travel')).getAllByRole('cell')
-    expect(travel[1]).toHaveAttribute('data-manual', 'true')
-    expect(travel[1].getAttribute('title')).toContain('Manual override')
-    expect(travel[1].getAttribute('title')).toContain('trip-1')
+    expect(travel[3]).toHaveAttribute('data-manual', 'true')
+    expect(travel[3].getAttribute('title')).toContain('Manual override')
+    expect(travel[3].getAttribute('title')).toContain('trip-1')
 
     const payment = within(screen.getByTestId('projection-row-payments:m100')).getAllByRole('cell')
-    expect(payment[1]).toHaveAttribute('data-range', 'true')
-    expect(payment[1].getAttribute('title')).toMatch(/1.?400.*–.*1.?600/)
-    expect(payment[1].getAttribute('title')).toContain('2026-12-21')
+    expect(payment[3]).toHaveAttribute('data-range', 'true')
+    expect(payment[3].getAttribute('title')).toMatch(/1.?400.*–.*1.?600/)
+    expect(payment[3].getAttribute('title')).toContain('2026-12-21')
   })
 
   it('shows a legend under the table explaining the cell formats', () => {
@@ -97,6 +133,8 @@ describe('CashflowProjectionCard', () => {
     expect(legend).toHaveTextContent(/manual/)
     expect(legend).toHaveTextContent(/estimated/)
     expect(legend).toHaveTextContent(/negative balance/)
+    expect(legend).toHaveTextContent(/Plan \/ Actual \/ Pending: current month as planned, real so far in Firefly/)
+    expect(legend).toHaveTextContent(/actual over plan/)
   })
 
   it('renders meta line with history, rates and starting balance', () => {
