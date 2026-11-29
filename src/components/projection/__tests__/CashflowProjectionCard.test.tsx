@@ -115,6 +115,19 @@ describe('CashflowProjectionCard', () => {
     expect(screen.getByTestId('projection-warning-noHistory')).toBeInTheDocument()
   })
 
+  it('renders the staleRate and invalidBill warnings like any other', () => {
+    const result = {
+      ...RESULT,
+      warnings: [
+        { code: 'staleRate' as const, currency: 'USD', message: 'USD rate is 12 days old' },
+        { code: 'invalidBill' as const, itemId: 'b9', message: 'Subscription b9 has an invalid date' },
+      ],
+    }
+    renderCard(makeProjection({ result }))
+    expect(screen.getByTestId('projection-warning-staleRate')).toHaveTextContent('USD rate is 12 days old')
+    expect(screen.getByTestId('projection-warning-invalidBill')).toHaveTextContent('invalid date')
+  })
+
   it('shows skeleton while loading and an error with retry', async () => {
     const user = userEvent.setup()
     const { unmount } = renderCard(makeProjection({ status: 'loading', result: null }))
