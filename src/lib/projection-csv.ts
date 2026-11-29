@@ -2,15 +2,15 @@ import { format } from 'date-fns'
 import type { ProjectionResult } from 'firefly-cashflow-engine'
 import { downloadCSV, escapeCSV } from './csv-export'
 import { buildTableRows, columnLabels, monthShort } from './projection-rows'
-import type { GroupKey } from './projection-rows'
+import type { ExpandKey } from './projection-rows'
 
 /** One CSV line per visible table row; columns are plan, actual and pending of the current month, then the next months. */
-export function buildProjectionCSV(result: ProjectionResult, expanded: ReadonlySet<GroupKey>): string {
+export function buildProjectionCSV(result: ProjectionResult, expanded: ReadonlySet<ExpandKey>): string {
   const mon = monthShort(result.months[0])
   const header = ['Item', `${mon} plan`, `${mon} actual`, ...columnLabels(result.months)].map(escapeCSV).join(',')
   const lines = buildTableRows(result, expanded).map((row) =>
     [
-      escapeCSV(row.kind === 'child' ? `  ${row.label}` : row.label),
+      escapeCSV(row.kind === 'child' || row.kind === 'account' ? `  ${row.label}` : row.label),
       row.plan === undefined ? '' : row.plan.toFixed(2),
       row.actual === undefined ? '' : row.actual.toFixed(2),
       ...row.values.map((v) => v.toFixed(2)),
@@ -19,7 +19,7 @@ export function buildProjectionCSV(result: ProjectionResult, expanded: ReadonlyS
   return [header, ...lines].join('\r\n')
 }
 
-export function exportProjectionCSV(result: ProjectionResult, expanded: ReadonlySet<GroupKey>): void {
+export function exportProjectionCSV(result: ProjectionResult, expanded: ReadonlySet<ExpandKey>): void {
   const date = format(new Date(), 'yyyy-MM-dd')
   downloadCSV(buildProjectionCSV(result, expanded), `cost-explorer-cashflow-projection-${date}.csv`)
 }

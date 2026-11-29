@@ -115,6 +115,7 @@ export const RESULT: ProjectionResult = {
       { date: '2027-01-20', fromId: '2', toId: '1', amountPrimary: 200, reason: 'autoTopUp' },
     ],
     check: [0, 0, 0],
+    assignments: [],
   },
   warnings: [
     { code: 'negativeBalance', month: '2027-01', amount: -1250, message: 'Balance goes negative in Jan 27' },
