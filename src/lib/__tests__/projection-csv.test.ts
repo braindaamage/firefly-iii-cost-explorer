@@ -1,3 +1,4 @@
+import { RESULT_WITH_OTHER } from '../../components/projection/__tests__/fixtures'
 import { describe, it, expect, vi } from 'vitest'
 import { buildProjectionCSV, exportProjectionCSV } from '../projection-csv'
 import { downloadCSV } from '../csv-export'
@@ -75,5 +76,14 @@ describe('exportProjectionCSV filename', () => {
     expect(names[0]).toMatch(/^cost-explorer-cashflow-projection-\d{4}-\d{2}-\d{2}\.csv$/)
     expect(names[1]).toBe(names[0])
     expect(names[2]).toMatch(/^cost-explorer-cashflow-projection-plan-b-\d{4}-\d{2}-\d{2}\.csv$/)
+  })
+
+  it('includes the category sub-rows of Other outflows when expanded, Actual only', () => {
+    const lines = buildProjectionCSV(RESULT_WITH_OTHER, new Set(['payments', 'other:payments:other-outflows'])).split('\r\n')
+    const i = lines.indexOf('  Other outflows,0.00,95.00,0.00,0.00,0.00')
+    expect(i).toBeGreaterThan(-1)
+    expect(lines.slice(i + 1, i + 3)).toEqual(['    ↳ Gifts,,75.00,,,', '    ↳ Uncategorized,,20.00,,,'])
+    const collapsed = buildProjectionCSV(RESULT_WITH_OTHER, new Set(['payments']))
+    expect(collapsed).not.toContain('↳ Gifts')
   })
 })

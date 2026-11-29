@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, within, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { CashflowProjectionCard } from '../CashflowProjectionCard'
 import type { UseProjectionResult } from '../../../hooks/useProjection'
-import { CONFIG, RESULT } from './fixtures'
+import { CONFIG, RESULT, RESULT_WITH_OTHER } from './fixtures'
 
 vi.mock('../../../hooks/useBreakpoint', () => ({ useBreakpoint: vi.fn(() => 'desktop') }))
 vi.mock('../../../api/categories', () => ({ fetchCategories: vi.fn(async () => [{ id: '1', name: 'Food' }]) }))
@@ -712,6 +712,69 @@ describe('CashflowProjectionCard', () => {
       renderCard(makeProjection({ scenarios: SCENARIOS, scenario: 'b' }))
       await userEvent.click(screen.getByRole('button', { name: 'Export CSV' }))
       expect(exportProjectionCSV).toHaveBeenCalledWith(RESULT, expect.anything(), 'b')
+    })
+  })
+
+  describe('Other outflows / Other income breakdown', () => {
+    it('shows a collapsed toggle on rows with a breakdown and none on rows without', () => {
+      renderCard(makeProjection({ result: RESULT_WITH_OTHER }))
+      const toggle = screen.getByRole('button', { name: 'Expand Other outflows' })
+      expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.queryByRole('button', { name: /Show transactions of/ })).not.toBeInTheDocument()
+      const renta = screen.getByTestId('projection-row-payments:m100')
+      expect(within(renta).queryByRole('button')).not.toBeInTheDocument()
+    })
+
+    it('expands into category sub-rows with values only in Actual', async () => {
+      renderCard(makeProjection({ result: RESULT_WITH_OTHER }))
+      await userEvent.click(screen.getByRole('button', { name: 'Expand Other outflows' }))
+      const gifts = screen.getByTestId('projection-row-other:payments:other-outflows:Gifts')
+      expect(gifts).toHaveTextContent('↳ Gifts')
+      expect(within(gifts).getByTestId('projection-actual-cell')).toHaveTextContent('75')
+      expect(within(gifts).getByTestId('projection-plan-cell')).toBeEmptyDOMElement()
+      const cells = within(gifts).getAllByRole('cell')
+      expect(cells).toHaveLength(5)
+      expect(cells[0]).toBeEmptyDOMElement()
+      expect(cells.slice(2).every((c) => c.textContent === '')).toBe(true)
+      expect(screen.getByTestId('projection-row-other:payments:other-outflows:Uncategorized')).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Collapse Other outflows' }))
+      expect(screen.queryByTestId('projection-row-other:payments:other-outflows:Gifts')).not.toBeInTheDocument()
+    })
+
+    it('opens a drawer with the category transactions and Firefly links, and closes it', async () => {
+      renderCard(makeProjection({ result: RESULT_WITH_OTHER }))
+      await userEvent.click(screen.getByRole('button', { name: 'Expand Other outflows' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Show transactions of Gifts' }))
+      expect(screen.getByRole('heading', { name: 'Other outflows · Gifts · Nov 26' })).toBeInTheDocument()
+      const txs = screen.getAllByTestId('other-breakdown-transaction')
+      expect(txs).toHaveLength(2)
+      expect(txs[0]).toHaveTextContent('Birthday present')
+      expect(txs[0]).toHaveTextContent('Checking')
+      expect(txs[1]).toHaveTextContent('Flowers abroad')
+      expect(txs[1]).toHaveTextContent('Dollar savings')
+      expect(txs[1]).toHaveTextContent('27.50')
+      expect(txs[1]).toHaveTextContent('€25.00')
+      const links = within(screen.getByTestId('drawer-panel')).getAllByRole('link', { name: 'Open transaction in Firefly III' })
+      expect(links.map((l) => l.getAttribute('href'))).toEqual([
+        'https://ff.example.com/transactions/show/g1',
+        'https://ff.example.com/transactions/show/g2',
+      ])
+      expect(within(screen.getByTestId('drawer-panel')).getByText('€75.00')).toBeInTheDocument()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Close drawer' }))
+      fireEvent.transitionEnd(screen.getByTestId('drawer-panel'))
+      expect(screen.queryByTestId('drawer-panel')).not.toBeInTheDocument()
+    })
+
+    it('closes the drawer with Escape and works for Other income', async () => {
+      renderCard(makeProjection({ result: RESULT_WITH_OTHER }))
+      await userEvent.click(screen.getByRole('button', { name: 'Expand Income' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Expand Other income' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Show transactions of Refunds' }))
+      expect(screen.getByRole('heading', { name: 'Other income · Refunds · Nov 26' })).toBeInTheDocument()
+      await userEvent.keyboard('{Escape}')
+      fireEvent.transitionEnd(screen.getByTestId('drawer-panel'))
+      expect(screen.queryByTestId('drawer-panel')).not.toBeInTheDocument()
     })
   })
 })

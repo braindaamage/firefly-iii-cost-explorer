@@ -10,10 +10,10 @@ export function buildProjectionCSV(result: ProjectionResult, expanded: ReadonlyS
   const header = ['Item', `${mon} plan`, `${mon} actual`, ...columnLabels(result.months)].map(escapeCSV).join(',')
   const lines = buildTableRows(result, expanded).map((row) =>
     [
-      escapeCSV(row.kind === 'cardDetail' ? `    ${row.label}` : row.kind === 'child' || row.kind === 'account' ? `  ${row.label}` : row.label),
+      escapeCSV(row.kind === 'cardDetail' || row.kind === 'otherCategory' ? `    ${row.label}` : row.kind === 'child' || row.kind === 'account' ? `  ${row.label}` : row.label),
       row.plan === undefined ? '' : row.plan.toFixed(2),
       row.actual === undefined ? '' : row.actual.toFixed(2),
-      ...row.values.map((v) => v.toFixed(2)),
+      ...(row.kind === 'otherCategory' ? result.months.map(() => '') : row.values.map((v) => v.toFixed(2))),
     ].join(','),
   )
   return [header, ...lines].join('\r\n')
