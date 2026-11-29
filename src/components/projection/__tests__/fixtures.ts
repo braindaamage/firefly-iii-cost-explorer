@@ -11,7 +11,7 @@ export const CONFIG: CashflowConfig = {
   fxOverrides: {},
   rangeMode: 'mid',
   holidays: [],
-  accounts: { incomeAccountId: '1', operatingAccountIds: ['1'], defaultAccountId: '1', cards: [] },
+  accounts: { incomeAccountId: '1', defaultAccountId: '1', cards: [] },
 }
 
 /** Three columns: the current month (partial) and two full months. */
@@ -114,7 +114,7 @@ export const RESULT: ProjectionResult = {
     ],
     transfers: [
       { date: '2026-12-05', fromId: '1', toId: '3', amountPrimary: 400, reason: 'cardPayment' },
-      { date: '2027-01-20', fromId: '2', toId: '1', amountPrimary: 200, reason: 'autoTopUp' },
+      { date: '2027-01-20', fromId: '2', toId: '1', amountPrimary: 200, reason: 'allocation' },
     ],
     check: [0, 0, 0],
     assignments: [],
