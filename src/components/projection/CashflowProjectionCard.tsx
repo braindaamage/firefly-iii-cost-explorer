@@ -146,6 +146,7 @@ function cellTitle(cell: Cell | null | undefined, fmt: (n: number) => string): s
   if (cell.range) parts.push(`Range: ${fmt(cell.range.min)}–${fmt(cell.range.max)}`)
   if (cell.dates?.length) parts.push(`Dates: ${cell.dates.join(', ')}`)
   if (cell.itemIds?.length) parts.push(`Items: ${cell.itemIds.join(', ')}`)
+  if (cell.scheduleFrom?.length) parts.push(`Schedule stretch from ${cell.scheduleFrom.join(', ')}`)
   return parts.length ? parts.join(' · ') : undefined
 }
 
