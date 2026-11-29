@@ -301,6 +301,48 @@ describe('CashflowProjectionCard', () => {
     expect(await screen.findByTestId('projection-settings')).toBeInTheDocument()
   })
 
+  describe('Cash before income row', () => {
+    const ids = () => screen.getAllByRole('row').map((r) => r.getAttribute('data-testid')).filter(Boolean)
+    const cells = () => within(screen.getByTestId('projection-row-cashBeforeIncome')).getAllByRole('cell')
+
+    it('comes right after Min. before income with empty Plan/Actual and the engine values', () => {
+      renderCard(makeProjection())
+      expect(ids().indexOf('projection-row-cashBeforeIncome')).toBe(ids().indexOf('projection-row-minBeforeIncome') + 1)
+      expect(screen.getByTestId('projection-row-cashBeforeIncome')).toHaveTextContent('Cash before income')
+      const c = cells()
+      expect(c[0]).toBeEmptyDOMElement()
+      expect(c[1]).toBeEmptyDOMElement()
+      expect(c[2].textContent).toMatch(/900/)
+      expect(c[4].textContent).toMatch(/500/)
+    })
+
+    it('goes after the account rows when Min. before income is expanded and is not expandable', async () => {
+      renderCard(makeProjection())
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Expand Min. before income' }))
+      expect(ids().indexOf('projection-row-cashBeforeIncome')).toBe(ids().indexOf('projection-row-minAccount:unassigned') + 1)
+      expect(screen.queryByRole('button', { name: /Cash before income/ })).not.toBeInTheDocument()
+    })
+
+    it('paints negative values red and uses the Balance background', () => {
+      renderCard(makeProjection())
+      expect(cells()[3]).toHaveAttribute('data-negative', 'true')
+      expect(cells()[3]).toHaveStyle({ color: '#f28b82' })
+      expect(cells()[2]).not.toHaveAttribute('data-negative')
+      expect(screen.getByTestId('projection-row-cashBeforeIncome')).toHaveStyle({ backgroundColor: '#252525' })
+    })
+
+    it('has a tooltip with the day, or the start of the month', () => {
+      renderCard(makeProjection())
+      expect(cells()[2]).toHaveAttribute('title', "Lowest cash (accounts without cards) on 2026-11-26 before the month's income")
+      expect(cells()[4]).toHaveAttribute('title', "Lowest cash (accounts without cards) at the start of the month before the month's income")
+    })
+
+    it('is explained in the legend', () => {
+      renderCard(makeProjection())
+      expect(screen.getByText(/Cash before income: lowest balance of the accounts that are not credit cards/)).toBeInTheDocument()
+    })
+  })
+
   describe('Min. before income row by account', () => {
     const withBalances = (over: Partial<typeof RESULT.accountBalances>) =>
       makeProjection({ result: { ...RESULT, accountBalances: { ...RESULT.accountBalances, ...over } } })
@@ -319,7 +361,7 @@ describe('CashflowProjectionCard', () => {
       expect(screen.getByRole('button', { name: 'Collapse Min. before income' })).toHaveAttribute('aria-expanded', 'true')
       const ids = screen.getAllByRole('row').map((r) => r.getAttribute('data-testid')).filter(Boolean)
       expect(ids.slice(ids.indexOf('projection-row-minBeforeIncome'))).toEqual(
-        ['minBeforeIncome', 'minAccount:1', 'minAccount:2', 'minAccount:3', 'minAccount:unassigned'].map((k) => `projection-row-${k}`),
+        ['minBeforeIncome', 'minAccount:1', 'minAccount:2', 'minAccount:3', 'minAccount:unassigned', 'cashBeforeIncome'].map((k) => `projection-row-${k}`),
       )
       await user.click(screen.getByRole('button', { name: 'Collapse Min. before income' }))
       expect(screen.queryByTestId('projection-row-minAccount:1')).not.toBeInTheDocument()

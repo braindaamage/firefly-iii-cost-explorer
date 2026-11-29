@@ -158,6 +158,11 @@ function minBeforeIncomeTitle(date: string | null | undefined, incomeDate: strin
   return "Lowest total balance before the month's income (no income this month)"
 }
 
+/** Tooltip of a Cash before income cell: the day of the lowest balance of the accounts that are not cards. */
+function cashBeforeIncomeTitle(date: string | null | undefined): string {
+  return `Lowest cash (accounts without cards) ${date ? `on ${date}` : 'at the start of the month'} before the month's income`
+}
+
 const NEGATIVE_COLOR = '#f28b82'
 const BALANCE_BG = '#252525'
 const ACCOUNT_BG = '#222'
@@ -165,7 +170,7 @@ const ACCOUNT_BG = '#222'
 /** Negative balances are red; a card going negative is just its debt, so it stays neutral. */
 function isNegativeBalance(row: TableRow, value: number): boolean {
   if (value >= 0) return false
-  if (row.kind === 'balance' || row.kind === 'minBeforeIncome') return true
+  if (row.kind === 'balance' || row.kind === 'minBeforeIncome' || row.kind === 'cashBeforeIncome') return true
   return row.kind === 'account' && row.account?.kind !== 'card'
 }
 
@@ -324,7 +329,7 @@ function ProjectionTable({
             const open = toggleKey !== undefined && expanded.has(toggleKey)
             const isAccount = row.kind === 'account'
             const isDetail = row.kind === 'cardDetail'
-            const rowBg = row.kind === 'balance' || row.kind === 'minBeforeIncome' ? BALANCE_BG : isAccount ? ACCOUNT_BG : undefined
+            const rowBg = row.kind === 'balance' || row.kind === 'minBeforeIncome' || row.kind === 'cashBeforeIncome' ? BALANCE_BG : isAccount ? ACCOUNT_BG : undefined
             return (
               <tr
                 key={row.key}
@@ -398,7 +403,9 @@ function ProjectionTable({
                             : accountCellTitle(row.account!, i, result)
                           : row.kind === 'minBeforeIncome'
                             ? minBeforeIncomeTitle(row.minDates?.[i], row.incomeDates?.[i])
-                            : cellTitle(cell, fmt)
+                            : row.kind === 'cashBeforeIncome'
+                              ? cashBeforeIncomeTitle(row.cashDates?.[i])
+                              : cellTitle(cell, fmt)
                       }
                       data-manual={cell?.manual ? 'true' : undefined}
                       data-estimated={cell?.estimated ? 'true' : undefined}
@@ -407,7 +414,7 @@ function ProjectionTable({
                       data-testid={i === 0 ? 'projection-pending-cell' : undefined}
                       style={i === 0 ? { ...valueCellStyle(row, v, cell), ...separator } : valueCellStyle(row, v, cell)}
                     >
-                      {v === 0 && row.kind !== 'net' && row.kind !== 'balance' && row.kind !== 'minBeforeIncome' && (!isAccount || isDetail) ? '–' : fmt(v)}
+                      {v === 0 && row.kind !== 'net' && row.kind !== 'balance' && row.kind !== 'minBeforeIncome' && row.kind !== 'cashBeforeIncome' && (!isAccount || isDetail) ? '–' : fmt(v)}
                     </td>
                   )
                 })}
@@ -465,6 +472,9 @@ function ProjectionLegend() {
         Min. before income: lowest total balance of the month before its main income (Balance already includes an end-of-month salary){' '}
         <span aria-hidden="true" style={{ ...sample, color: '#9aa0a6' }}>▶</span>{' '}
         expand to see where the money is at that moment
+      </span>
+      <span style={item}>
+        Cash before income: lowest balance of the accounts that are not credit cards before the month&apos;s main income — does your debit money last until the salary? (card debt counts only when the card is paid)
       </span>
       <span style={item}>hover a cell for dates, items and range</span>
     </div>
