@@ -289,6 +289,38 @@ function ProjectionTable({
   )
 }
 
+// ─── Legend ───────────────────────────────────────────────────────────────────
+
+function ProjectionLegend() {
+  const sample: React.CSSProperties = { fontVariantNumeric: 'tabular-nums', marginRight: '6px' }
+  const item: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', marginRight: '18px', whiteSpace: 'nowrap' }
+  return (
+    <div data-testid="projection-legend" style={{ ...mutedStyle, fontSize: '12px', display: 'flex', flexWrap: 'wrap', rowGap: '4px' }}>
+      <span style={item}>
+        <span style={{ ...sample, color: '#bdc1c6' }}>€100.00</span>
+        automatic (history average or subscription amount)
+      </span>
+      <span style={item}>
+        <span style={{ ...sample, color: '#bdc1c6', textDecoration: 'underline dotted', textUnderlineOffset: '3px' }}>€100.00</span>
+        manual: set by an agent via MCP (replaces the automatic value)
+      </span>
+      <span style={item}>
+        <span style={{ ...sample, color: '#f9ab00' }}>€100.00</span>
+        estimated: amount not confirmed yet (hover for its range)
+      </span>
+      <span style={item}>
+        <span style={{ ...sample, color: '#bdc1c6' }}>–</span>
+        zero
+      </span>
+      <span style={item}>
+        <span style={{ ...sample, color: '#f28b82' }}>-€100.00</span>
+        negative balance
+      </span>
+      <span style={item}>hover a cell for dates, items and range</span>
+    </div>
+  )
+}
+
 // ─── Debts, account needs, warnings ───────────────────────────────────────────
 
 function DebtsSection({ result }: { result: ProjectionResult }) {
@@ -523,6 +555,7 @@ export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowP
           </div>
 
           <ProjectionTable result={result} expanded={expanded} onToggle={toggle} />
+          <ProjectionLegend />
 
           {result.incomeReference !== null && result.warnings.some((w) => w.code === 'noIncome') && (
             <div style={mutedStyle}>Reference monthly income from history: {fmt(result.incomeReference)}</div>
