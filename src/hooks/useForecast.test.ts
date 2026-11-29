@@ -249,6 +249,26 @@ describe('useForecast', () => {
     expect(ranges).toContainEqual({ start: '2026-01-01', end: '2026-01-31' })
   })
 
+  it.each([
+    ['mid-month', '2026-04-15', { start: '2026-04-15', end: '2026-04-30' }],
+    ['second-to-last day (start < end, not start == end)', '2026-11-29', { start: '2026-11-29', end: '2026-11-30' }],
+    ['last day of the month (end widened to tomorrow)', '2026-11-30', { start: '2026-11-30', end: '2026-12-01' }],
+  ])('bills query range is always start < end: %s', async (_label, day, expected) => {
+    await setupConfigMock({ historyMonths: 3, model: 'weighted' })
+    const { fetchCurrencies } = await import('../api/currencies')
+    vi.mocked(fetchCurrencies).mockResolvedValue([EUR_CURRENCY])
+    const { fetchExpenseNoBill, fetchInsightExpenseTotal } = await import('../api/insights')
+    vi.mocked(fetchInsightExpenseTotal).mockResolvedValue([])
+    vi.mocked(fetchExpenseNoBill).mockResolvedValue([])
+    const { fetchBills } = await import('../api/bills')
+    vi.mocked(fetchBills).mockResolvedValue([])
+
+    const [y, m, d] = day.split('-').map(Number)
+    renderHook(() => useForecast(BASE_URL, TOKEN, new Date(y, m - 1, d)), { wrapper: makeWrapper() })
+    await waitFor(() => expect(vi.mocked(fetchBills)).toHaveBeenCalled())
+    expect(vi.mocked(fetchBills).mock.calls.at(-1)![2]).toEqual(expected)
+  })
+
   it('current month is NOT queried by historical queries (MTD covers it partially)', async () => {
     await setupConfigMock({ historyMonths: 3, model: 'weighted' })
     const { fetchCurrencies } = await import('../api/currencies')
@@ -291,7 +311,7 @@ describe('useForecast', () => {
     expect(ranges).toContainEqual({ start: '2026-04-01', end: '2026-04-15' })
   })
 
-  it('bills query uses tomorrow as start (not today)', async () => {
+  it('bills query starts today and ends at the end of the month', async () => {
     await setupConfigMock()
     const { fetchCurrencies } = await import('../api/currencies')
     vi.mocked(fetchCurrencies).mockResolvedValue([EUR_CURRENCY])
@@ -305,8 +325,8 @@ describe('useForecast', () => {
     await waitFor(() => expect(vi.mocked(fetchBills)).toHaveBeenCalled())
 
     const billsCall = vi.mocked(fetchBills).mock.calls[0]
-    // today = 2026-04-15 → tomorrow = 2026-04-16
-    expect(billsCall[2].start).toBe('2026-04-16')
+    // start = today (Firefly needs start < end; dates <= today are dropped in computeForecast)
+    expect(billsCall[2].start).toBe('2026-04-15')
     // end = last day of April
     expect(billsCall[2].end).toBe('2026-04-30')
   })

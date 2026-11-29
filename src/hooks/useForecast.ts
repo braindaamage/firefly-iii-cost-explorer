@@ -28,6 +28,11 @@ export function useForecast(
   const monthStart = getMonthStart(today)
   const endOfMonthISO = getMonthEnd(today)
   const tomorrowISO = getTomorrow(today)
+  // Firefly rejects /bills when start >= end (422). Query today..endOfMonth (buildPendingBills
+  // drops dates <= today) and, on the last day of the month, widen end to tomorrow so the range
+  // stays valid; dates past endOfMonth are dropped as well.
+  const billsStartISO = todayISO
+  const billsEndISO = endOfMonthISO > todayISO ? endOfMonthISO : tomorrowISO
 
   // --- Currencies ---
   const currenciesQuery = useQuery({
@@ -101,10 +106,10 @@ export function useForecast(
     enabled: enabled && !!primary,
   })
 
-  // --- Pending bills (tomorrow through end of month) ---
+  // --- Pending bills (after today through end of month) ---
   const billsQuery = useQuery({
-    queryKey: ['forecast', 'bills', baseUrl, tomorrowISO, endOfMonthISO],
-    queryFn: () => fetchBills(baseUrl, token, { start: tomorrowISO, end: endOfMonthISO }),
+    queryKey: ['forecast', 'bills', baseUrl, billsStartISO, billsEndISO],
+    queryFn: () => fetchBills(baseUrl, token, { start: billsStartISO, end: billsEndISO }),
     staleTime: 5 * 60_000,
     enabled,
   })
