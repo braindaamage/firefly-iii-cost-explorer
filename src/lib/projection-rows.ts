@@ -7,6 +7,8 @@ export interface TableRow {
   key: string
   label: string
   values: number[]
+  plan?: number
+  actual?: number
   cells?: (Cell | null)[]
   kind: 'group' | 'child' | 'outflow' | 'net' | 'balance'
   groupKey?: GroupKey
@@ -33,9 +35,14 @@ export function monthLabel(month: string): string {
   return format(monthDate(month), 'MMM yy')
 }
 
+/** `2026-11` → `Nov` */
+export function monthShort(month: string): string {
+  return format(monthDate(month), 'MMM')
+}
+
 /** Column headers: the first column is the partial current month. */
 export function columnLabels(months: string[]): string[] {
-  return months.map((m, i) => (i === 0 ? `Rest of ${format(monthDate(m), 'MMM')}` : monthLabel(m)))
+  return months.map((m, i) => (i === 0 ? `Rest of ${monthShort(m)}` : monthLabel(m)))
 }
 
 /** Rows visible in the table given the expanded groups (also used by the CSV). */
@@ -43,13 +50,18 @@ export function buildTableRows(result: ProjectionResult, expanded: ReadonlySet<G
   const rows: TableRow[] = []
   for (const key of GROUP_ORDER) {
     const section = result[key]
-    rows.push({ key, label: GROUP_LABELS[key], values: section.total, kind: 'group', groupKey: key })
+    rows.push({ key, label: GROUP_LABELS[key], values: section.total,
+      plan: section.planTotal,
+      actual: section.actualTotal,
+      kind: 'group', groupKey: key })
     if (expanded.has(key)) {
       for (const r of section.rows) {
         rows.push({
           key: `${key}:${r.id}`,
           label: r.label,
           values: r.values,
+          plan: r.plan,
+          actual: r.actual,
           cells: r.cells,
           kind: 'child',
           groupKey: key,
@@ -57,8 +69,22 @@ export function buildTableRows(result: ProjectionResult, expanded: ReadonlySet<G
       }
     }
   }
-  rows.push({ key: 'outflow', label: 'Outflow', values: result.outflow, kind: 'outflow' })
-  rows.push({ key: 'net', label: 'Net', values: result.net, kind: 'net' })
+  rows.push({
+    key: 'outflow',
+    label: 'Outflow',
+    values: result.outflow,
+    plan: result.currentMonth.plan.outflow,
+    actual: result.currentMonth.actual.outflow,
+    kind: 'outflow',
+  })
+  rows.push({
+    key: 'net',
+    label: 'Net',
+    values: result.net,
+    plan: result.currentMonth.plan.net,
+    actual: result.currentMonth.actual.net,
+    kind: 'net',
+  })
   rows.push({ key: 'balance', label: 'Balance', values: result.balance, kind: 'balance' })
   return rows
 }

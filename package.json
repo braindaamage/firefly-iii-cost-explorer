@@ -15,7 +15,7 @@
     "@tanstack/react-query": "^5.96.2",
     "cron-parser": "^4.9.0",
     "date-fns": "^4.1.0",
-    "firefly-cashflow-engine": "https://codeload.github.com/braindaamage/firefly-cashflow-engine/tar.gz/refs/tags/v0.1.7",
+    "firefly-cashflow-engine": "https://codeload.github.com/braindaamage/firefly-cashflow-engine/tar.gz/refs/tags/v0.1.8",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "react-router-dom": "^7.14.0",

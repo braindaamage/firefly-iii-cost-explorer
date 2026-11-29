@@ -169,6 +169,40 @@ function valueCellStyle(row: TableRow, value: number, cell: Cell | null | undefi
   return style
 }
 
+function isOutflowRow(row: TableRow): boolean {
+  return row.kind === 'outflow' || (row.groupKey !== undefined && row.groupKey !== 'income')
+}
+
+/** Plan or Actual cell of the current month; Actual turns red when an outflow row exceeds its plan. */
+function PlanActualCell({
+  testId,
+  row,
+  value,
+  fmt,
+  overPlan = false,
+}: {
+  testId: 'plan' | 'actual'
+  row: TableRow
+  value: number | undefined
+  fmt: (n: number) => string
+  overPlan?: boolean
+}) {
+  if (value === undefined) return <td data-testid={`projection-${testId}-cell`} />
+  const over = overPlan && isOutflowRow(row) && row.plan !== undefined && value > row.plan + 0.005
+  const style = valueCellStyle(row, value, null)
+  if (over) style.color = '#f28b82'
+  return (
+    <td
+      data-testid={`projection-${testId}-cell`}
+      data-over-plan={over ? 'true' : undefined}
+      title={over ? `Over plan by ${fmt(value - row.plan!)}` : undefined}
+      style={style}
+    >
+      {value === 0 && row.kind !== 'net' ? '–' : fmt(value)}
+    </td>
+  )
+}
+
 function ProjectionTable({
   result,
   expanded,
@@ -182,6 +216,9 @@ function ProjectionTable({
   const labels = columnLabels(result.months)
   const { code, decimalPlaces } = result.currency
   const fmt = (n: number) => formatCurrency(n, code, decimalPlaces)
+
+  const headStyle: React.CSSProperties = { padding: '6px 10px', textAlign: 'right', color: '#9aa0a6', fontWeight: 500, whiteSpace: 'nowrap' }
+  const separator: React.CSSProperties = { borderRight: '1px solid #3c4043' }
 
   const stickyBase: React.CSSProperties = {
     position: 'sticky',
@@ -199,20 +236,34 @@ function ProjectionTable({
     <div data-testid="projection-table-scroll" style={{ overflowX: 'auto', border: '1px solid #3c4043', borderRadius: '6px' }}>
       <table style={{ borderCollapse: 'collapse', fontSize: '13px', fontFamily, width: '100%' }}>
         <thead>
-          <tr style={{ borderBottom: '1px solid #3c4043' }}>
-            <th scope="col" style={{ ...stickyBase, color: '#9aa0a6', fontWeight: 500 }}>
+          <tr>
+            <th scope="col" rowSpan={2} style={{ ...stickyBase, color: '#9aa0a6', fontWeight: 500 }}>
               {code}
             </th>
-            {labels.map((l, i) => (
-              <th
-                key={result.months[i]}
-                scope="col"
-                data-testid="projection-column"
-                style={{ padding: '6px 10px', textAlign: 'right', color: '#9aa0a6', fontWeight: 500, whiteSpace: 'nowrap' }}
-              >
+            <th
+              scope="colgroup"
+              colSpan={3}
+              data-testid="projection-column"
+              style={{ ...headStyle, textAlign: 'center', borderBottom: '1px solid #3c4043', ...separator }}
+            >
+              {monthLabel(result.months[0])}
+            </th>
+            {labels.slice(1).map((l, i) => (
+              <th key={result.months[i + 1]} scope="col" rowSpan={2} data-testid="projection-column" style={headStyle}>
                 {l}
               </th>
             ))}
+          </tr>
+          <tr style={{ borderBottom: '1px solid #3c4043' }}>
+            <th scope="col" data-testid="projection-col-plan" style={headStyle}>
+              Plan
+            </th>
+            <th scope="col" data-testid="projection-col-actual" style={headStyle}>
+              Actual
+            </th>
+            <th scope="col" data-testid="projection-col-pending" style={{ ...headStyle, ...separator }}>
+              Pending
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -264,6 +315,8 @@ function ProjectionTable({
                     row.label
                   )}
                 </th>
+                <PlanActualCell testId="plan" row={row} value={row.plan} fmt={fmt} />
+                <PlanActualCell testId="actual" row={row} value={row.actual} fmt={fmt} overPlan />
                 {row.values.map((v, i) => {
                   const cell = row.cells?.[i]
                   return (
@@ -274,7 +327,8 @@ function ProjectionTable({
                       data-estimated={cell?.estimated ? 'true' : undefined}
                       data-range={cell?.range ? 'true' : undefined}
                       data-negative={row.kind === 'balance' && v < 0 ? 'true' : undefined}
-                      style={valueCellStyle(row, v, cell)}
+                      data-testid={i === 0 ? 'projection-pending-cell' : undefined}
+                      style={i === 0 ? { ...valueCellStyle(row, v, cell), ...separator } : valueCellStyle(row, v, cell)}
                     >
                       {v === 0 && row.kind !== 'net' && row.kind !== 'balance' ? '–' : fmt(v)}
                     </td>
@@ -315,6 +369,13 @@ function ProjectionLegend() {
       <span style={item}>
         <span style={{ ...sample, color: '#f28b82' }}>-€100.00</span>
         negative balance
+      </span>
+      <span style={item}>
+        <span style={{ ...sample, color: '#f28b82' }}>€120.00</span>
+        actual over plan
+      </span>
+      <span style={item}>
+        Plan / Actual / Pending: current month as planned, real so far in Firefly, and what is still expected (used for the balance)
       </span>
       <span style={item}>hover a cell for dates, items and range</span>
     </div>
