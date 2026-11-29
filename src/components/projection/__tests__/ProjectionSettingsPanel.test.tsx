@@ -77,6 +77,23 @@ describe('ProjectionSettingsPanel', () => {
     expect(saved.extra).toBe('keep')
   })
 
+  it('preserves the accounts configuration when saving', async () => {
+    const user = userEvent.setup()
+    const accountsCfg = {
+      incomeAccountId: '1',
+      operatingAccountIds: ['1', '4'],
+      defaultAccountId: '4',
+      cards: [{ accountId: '8', cutDay: 5, payDay: 25, fromAccountId: '1', rule: 'statement' as const, paymentOverrides: [] }],
+    }
+    const read = { ...CONFIG, accounts: accountsCfg } as unknown as typeof CONFIG
+    const { onSave } = setup(undefined, undefined, read)
+    await screen.findAllByLabelText('Food')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    const saved = (onSave.mock.calls as unknown as unknown[][])[0][0] as Record<string, unknown>
+    expect(saved.accounts).toEqual(accountsCfg)
+  })
+
   it('only offers liabilities in the debt link select', async () => {
     const user = userEvent.setup()
     setup()

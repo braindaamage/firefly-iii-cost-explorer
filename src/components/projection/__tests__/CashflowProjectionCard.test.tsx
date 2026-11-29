@@ -258,4 +258,95 @@ describe('CashflowProjectionCard', () => {
     await user.click(screen.getByRole('button', { name: 'Open projection settings' }))
     expect(await screen.findByTestId('projection-settings')).toBeInTheDocument()
   })
+
+  describe('Balance by account', () => {
+    const withBalances = (over: Partial<typeof RESULT.accountBalances>) =>
+      makeProjection({ result: { ...RESULT, accountBalances: { ...RESULT.accountBalances, ...over } } })
+
+    it('renders a row per account with the Today and month columns', () => {
+      renderCard(makeProjection())
+      const section = screen.getByRole('region', { name: 'Balance by account' })
+      expect(within(section).getByText('Balance by account (end of month)')).toBeInTheDocument()
+      expect(within(section).getAllByTestId('account-balances-column').map((c) => c.textContent)).toEqual(['Nov 26', 'Dec 26', 'Jan 27'])
+      expect(within(section).getByText('Today')).toBeInTheDocument()
+      for (const id of ['1', '2', '3', 'unassigned']) expect(within(section).getByTestId(`account-balance-${id}`)).toBeInTheDocument()
+      expect(within(section).getByTestId('account-balance-unassigned')).toHaveTextContent('Unassigned')
+      expect(within(within(section).getByTestId('account-balance-3')).getByTestId('account-card-tag')).toHaveTextContent('card')
+      expect(within(within(section).getByTestId('account-balance-1')).queryByTestId('account-card-tag')).not.toBeInTheDocument()
+    })
+
+    it('shows the primary equivalent only for accounts in another currency', () => {
+      renderCard(makeProjection())
+      const usd = screen.getByTestId('account-balance-2')
+      expect(within(usd).getAllByTestId('balance-amount')[0].textContent).toMatch(/500/)
+      expect(within(usd).getAllByTestId('balance-amount')[0].textContent).toMatch(/\$|US/)
+      expect(within(usd).getAllByTestId('balance-primary')[0].textContent).toMatch(/460/)
+      expect(within(screen.getByTestId('account-balance-1')).queryByTestId('balance-primary')).not.toBeInTheDocument()
+    })
+
+    it('paints negative asset balances red but not cards', () => {
+      renderCard(makeProjection())
+      const checking = within(screen.getByTestId('account-balance-1')).getAllByTestId('balance-amount')
+      expect(checking[3]).toHaveStyle({ color: '#f28b82' }) // Jan 27: -200
+      expect(checking[1]).not.toHaveStyle({ color: '#f28b82' })
+      const card = within(screen.getByTestId('account-balance-3')).getAllByTestId('balance-amount')
+      expect(card[0]).not.toHaveStyle({ color: '#f28b82' })
+    })
+
+    it('shows the total row and the match note', () => {
+      renderCard(makeProjection())
+      const total = screen.getByTestId('account-balances-total')
+      expect(total).toHaveTextContent('Total')
+      // Nov 26: 900 + 460 - 400 + 10 = 970
+      expect(within(total).getAllByRole('cell')[1].textContent).toMatch(/970/)
+      expect(screen.getByTestId('account-balances-match')).toHaveTextContent('Matches the projected balance')
+      expect(screen.queryByTestId('account-balances-mismatch')).not.toBeInTheDocument()
+    })
+
+    it('shows a warning chip with the months that do not match', () => {
+      renderCard(withBalances({ check: [0, 5, 0] }))
+      expect(screen.getByTestId('account-balances-mismatch')).toHaveTextContent('Dec 26')
+      expect(screen.getByTestId('account-balances-mismatch')).not.toHaveTextContent('Jan 27')
+      expect(screen.queryByTestId('account-balances-match')).not.toBeInTheDocument()
+    })
+
+    it('toggles the projected transfers list, closed by default', async () => {
+      const user = userEvent.setup()
+      renderCard(makeProjection())
+      expect(screen.queryByTestId('account-transfers')).not.toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: /Projected transfers \(2\)/ }))
+      const list = screen.getByTestId('account-transfers')
+      expect(list).toHaveTextContent('2026-12-05')
+      expect(list).toHaveTextContent('Checking → Visa')
+      expect(list).toHaveTextContent('card payment')
+      expect(list).toHaveTextContent('Dollar savings → Checking')
+      expect(list).toHaveTextContent('auto top-up')
+      await user.click(screen.getByRole('button', { name: /Projected transfers/ }))
+      expect(screen.queryByTestId('account-transfers')).not.toBeInTheDocument()
+    })
+
+    it('hides the transfers toggle when there are none', () => {
+      renderCard(withBalances({ transfers: [] }))
+      expect(screen.queryByRole('button', { name: /Projected transfers/ })).not.toBeInTheDocument()
+    })
+
+    it('hides the section when accountBalances is missing or has no rows', () => {
+      const { unmount } = renderCard(withBalances({ rows: [] }))
+      expect(screen.queryByRole('region', { name: 'Balance by account' })).not.toBeInTheDocument()
+      unmount()
+      const { accountBalances: _omit, ...rest } = RESULT
+      void _omit
+      renderCard(makeProjection({ result: rest as unknown as typeof RESULT }))
+      expect(screen.queryByRole('region', { name: 'Balance by account' })).not.toBeInTheDocument()
+    })
+
+    it('renders the new account warnings through the generic warnings section', () => {
+      const warnings = (['topUpNeeded', 'overdraft', 'cardDebtGrowing', 'invalidAccountsConfig'] as const).map((code) => ({
+        code,
+        message: `msg ${code}`,
+      }))
+      renderCard(makeProjection({ result: { ...RESULT, warnings } }))
+      for (const w of warnings) expect(screen.getByTestId(`projection-warning-${w.code}`)).toHaveTextContent(w.message)
+    })
+  })
 })

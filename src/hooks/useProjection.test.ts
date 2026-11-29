@@ -17,6 +17,7 @@ vi.mock('firefly-cashflow-engine', () => ({
     debtLinks: [],
     fxOverrides: {},
     rangeMode: 'mid',
+    accounts: { operatingAccountIds: [], cards: [] },
   })),
   readConfig: vi.fn(),
   writeConfig: vi.fn(),
