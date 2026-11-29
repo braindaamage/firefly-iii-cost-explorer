@@ -94,9 +94,11 @@ describe('useProjection', () => {
     const e = await engine()
     const next = { ...CONFIG, historyMonths: 9 }
     vi.mocked(e.writeConfig).mockResolvedValue(next)
+    vi.mocked(e.readConfig).mockResolvedValue(CONFIG)
     const { result } = renderHook(() => useProjection(BASE_URL, 'tok', TODAY), { wrapper: makeWrapper() })
     await waitFor(() => expect(result.current.status).toBe('ok'))
 
+    vi.mocked(e.readConfig).mockResolvedValue(next)
     await act(async () => {
       await result.current.saveConfig(next)
     })

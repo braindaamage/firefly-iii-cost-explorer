@@ -164,9 +164,16 @@ describe('DashboardPage', () => {
     expect(screen.getByText('Category Breakdown')).toBeInTheDocument()
   })
 
-  it('renders the Export CSV button', () => {
+  it('renders the Export CSV buttons (breakdown table and projection card)', () => {
     renderPage()
-    expect(screen.getByRole('button', { name: /export csv/i })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /export csv/i })).toHaveLength(2)
+  })
+
+  it('renders the Cash flow projection card after the breakdown table', () => {
+    renderPage()
+    const breakdown = screen.getByText('Category Breakdown')
+    const projection = screen.getByText('Cash flow projection')
+    expect(breakdown.compareDocumentPosition(projection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('renders the chart menu button', () => {

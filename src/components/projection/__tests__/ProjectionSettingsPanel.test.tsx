@@ -41,7 +41,7 @@ describe('ProjectionSettingsPanel', () => {
   it('saves the edited configuration', async () => {
     const user = userEvent.setup()
     const { onSave, onClose } = setup()
-    await screen.findByLabelText('Food')
+    await screen.findAllByLabelText('Food')
 
     const history = screen.getByLabelText('History months')
     await user.clear(history)

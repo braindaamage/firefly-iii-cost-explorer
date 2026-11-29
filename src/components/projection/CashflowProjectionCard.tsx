@@ -102,17 +102,26 @@ function Segmented<T extends string | number>({
 }
 
 function HorizonInput({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  // Local draft so the field can be cleared while typing; it resyncs when the value changes elsewhere.
+  const [text, setText] = useState(String(value))
+  const [lastValue, setLastValue] = useState(value)
+  if (value !== lastValue) {
+    setLastValue(value)
+    setText(String(value))
+  }
   return (
     <input
       type="number"
       min={1}
       max={60}
       aria-label="Horizon months"
-      value={value}
+      value={text}
       onChange={(e) => {
+        setText(e.target.value)
         const n = Number(e.target.value)
-        if (Number.isInteger(n) && n >= 1 && n <= 60) onChange(n)
+        if (e.target.value !== '' && Number.isInteger(n) && n >= 1 && n <= 60) onChange(n)
       }}
+      onBlur={() => setText(String(value))}
       style={{
         width: '60px',
         backgroundColor: '#121212',
