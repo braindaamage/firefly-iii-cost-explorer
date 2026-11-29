@@ -1,7 +1,7 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState } from 'react'
 import { useTransactions } from '../../hooks/useTransactions'
 import { useConfig } from '../../hooks/useConfig'
-import { useBreakpoint } from '../../hooks/useBreakpoint'
+import { DrawerShell } from './DrawerShell'
 import { formatCurrency, formatDate } from '../../lib/formatters'
 import type { BreakdownRow } from '../../types/breakdown'
 import type { FilterState, GroupBy } from '../../types/filters'
@@ -28,7 +28,7 @@ interface PeriodSectionProps {
   baseUrl: string
 }
 
-function TransactionLink({ tx, baseUrl }: { tx: Transaction; baseUrl: string }) {
+export function TransactionLink({ tx, baseUrl }: { tx: Pick<Transaction, 'id'>; baseUrl: string }) {
   return (
     <a
       href={`${baseUrl}/transactions/show/${tx.id}`}
@@ -279,45 +279,14 @@ function PeriodSection({
 
 export function TransactionDrawer({ row, periods, filters, currencyCode, onClose }: TransactionDrawerProps) {
   const { config } = useConfig()
-  const breakpoint = useBreakpoint()
-  const isMobile = breakpoint === 'mobile'
   const baseUrl = config?.baseUrl ?? ''
 
-  const [isOpen, setIsOpen] = useState(false)
   const [currentRow, setCurrentRow] = useState<BreakdownRow | null>(row)
   const [expandedPeriods, setExpandedPeriods] = useState<Set<number>>(new Set([0]))
 
-  const closeBtnRef = useRef<HTMLButtonElement>(null)
-
-  useEffect(() => {
-    if (row !== null) {
-      setCurrentRow(row)
-      setExpandedPeriods(new Set([0]))
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => setIsOpen(true))
-      })
-    } else {
-      setIsOpen(false)
-    }
-  }, [row])
-
-  useEffect(() => {
-    if (isOpen && isMobile) {
-      closeBtnRef.current?.focus()
-    }
-  }, [isOpen, isMobile])
-
-  useEffect(() => {
-    if (!currentRow) return
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [currentRow, onClose])
-
-  function handleTransitionEnd() {
-    if (!isOpen) setCurrentRow(null)
+  if (row !== null && row !== currentRow) {
+    setCurrentRow(row)
+    setExpandedPeriods(new Set([0]))
   }
 
   function togglePeriod(index: number) {
@@ -342,135 +311,32 @@ export function TransactionDrawer({ row, periods, filters, currencyCode, onClose
     : ''
 
   return (
-    <>
-      {!isMobile && (
-        <div
-          data-testid="drawer-overlay"
-          onClick={onClose}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(0,0,0,0.5)',
-            zIndex: 999,
-            opacity: isOpen ? 1 : 0,
-            transition: 'opacity 300ms ease',
-          }}
-        />
-      )}
-
-      <div
-        data-testid="drawer-panel"
-        onTransitionEnd={handleTransitionEnd}
-        style={{
-          position: 'fixed',
-          top: 0,
-          right: 0,
-          width: isMobile ? '100%' : '480px',
-          height: '100vh',
-          backgroundColor: '#1e1e1e',
-          borderLeft: '1px solid #3c4043',
-          zIndex: 1000,
-          display: 'flex',
-          flexDirection: 'column',
-          transform: isOpen ? 'translateX(0)' : 'translateX(100%)',
-          transition: 'transform 300ms ease',
-          overflowY: 'auto',
-        }}
-      >
-        {/* Header */}
-        <div
-          style={{
-            padding: '20px',
-            borderBottom: '1px solid #3c4043',
-            flexShrink: 0,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px' }}>
-            <div>
-              <h2
-                style={{
-                  fontFamily: "'Roboto', sans-serif",
-                  fontWeight: 500,
-                  fontSize: '16px',
-                  color: '#e8eaed',
-                  margin: 0,
-                }}
-              >
-                {currentRow.name} — Transactions
-              </h2>
-              {subtitle && (
-                <p
-                  style={{
-                    fontFamily: "'Roboto', sans-serif",
-                    fontSize: '12px',
-                    color: '#9aa0a6',
-                    margin: '4px 0 0',
-                  }}
-                >
-                  {subtitle}
-                </p>
-              )}
-            </div>
-
-            <button
-              ref={closeBtnRef}
-              type="button"
-              onClick={onClose}
-              aria-label="Close drawer"
-              style={{
-                background: 'none',
-                border: 'none',
-                cursor: 'pointer',
-                color: '#9aa0a6',
-                padding: '4px',
-                display: 'flex',
-                alignItems: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
-            </button>
-          </div>
-        </div>
-
-        {/* Accordion sections */}
-        <div style={{ flex: 1 }}>
-          {periods.map((period, index) => (
-            <PeriodSection
-              key={period.label}
-              period={period}
-              isExpanded={expandedPeriods.has(index)}
-              onToggle={() => togglePeriod(index)}
-              periodTotal={currentRow.values[period.label] ?? 0}
-              currencyCode={currencyCode}
-              groupBy={filters.groupBy}
-              itemId={currentRow.id}
-              itemName={currentRow.name}
-              baseUrl={baseUrl}
-            />
-          ))}
-        </div>
-
-        {/* Footer: all-periods total */}
-        <div
-          style={{
-            padding: '16px 20px',
-            borderTop: '1px solid #3c4043',
-            display: 'flex',
-            justifyContent: 'space-between',
-            fontFamily: "'Roboto', sans-serif",
-            fontSize: '14px',
-            fontWeight: 500,
-            flexShrink: 0,
-          }}
-        >
+    <DrawerShell
+      active={row !== null}
+      title={`${currentRow.name} — Transactions`}
+      subtitle={subtitle}
+      onClose={onClose}
+      footer={
+        <>
           <span style={{ color: '#9aa0a6' }}>All periods total</span>
           <span style={{ color: '#e8eaed' }}>{formatCurrency(currentRow.total, currencyCode)}</span>
-        </div>
-      </div>
-    </>
+        </>
+      }
+    >
+      {periods.map((period, index) => (
+        <PeriodSection
+          key={period.label}
+          period={period}
+          isExpanded={expandedPeriods.has(index)}
+          onToggle={() => togglePeriod(index)}
+          periodTotal={currentRow.values[period.label] ?? 0}
+          currencyCode={currencyCode}
+          groupBy={filters.groupBy}
+          itemId={currentRow.id}
+          itemName={currentRow.name}
+          baseUrl={baseUrl}
+        />
+      ))}
+    </DrawerShell>
   )
 }

@@ -156,3 +156,58 @@ export const RESULT: ProjectionResult = {
     scenario: false,
   },
 }
+
+/** RESULT with an `other-outflows` row (in Planned payments) and an `other-income` row (in Income), both broken down by category. */
+export const RESULT_WITH_OTHER: ProjectionResult = {
+  ...RESULT,
+  income: {
+    ...RESULT.income,
+    rows: [
+      ...RESULT.income.rows,
+      {
+        id: 'other-income',
+        label: 'Other income',
+        values: [0, 0, 0],
+        cells: [null, null, null],
+        plan: 0,
+        actual: 120,
+        breakdown: [
+          {
+            category: 'Refunds',
+            actual: 120,
+            transactions: [
+              { journalId: 'j9', groupId: 'g9', date: '2026-11-03', description: 'Shop refund', accountId: '1', accountName: 'Checking', amount: 120, currency: 'EUR', amountPrimary: 120 },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  payments: {
+    ...RESULT.payments,
+    rows: [
+      ...RESULT.payments.rows,
+      {
+        id: 'other-outflows',
+        label: 'Other outflows',
+        values: [0, 0, 0],
+        cells: [null, null, null],
+        plan: 0,
+        actual: 95,
+        breakdown: [
+          {
+            category: 'Gifts',
+            actual: 75,
+            transactions: [
+              { journalId: 'j1', groupId: 'g1', date: '2026-11-02', description: 'Birthday present', accountId: '1', accountName: 'Checking', amount: 50, currency: 'EUR', amountPrimary: 50 },
+              { journalId: 'j2', groupId: 'g2', date: '2026-11-05', description: 'Flowers abroad', accountId: '2', accountName: 'Dollar savings', amount: 27.5, currency: 'USD', amountPrimary: 25 },
+            ],
+          },
+          { category: 'Uncategorized', actual: 20, transactions: [
+            { journalId: 'j3', groupId: 'g3', date: '2026-11-07', description: 'Misc', accountId: null, accountName: null, amount: 20, currency: 'EUR', amountPrimary: 20 },
+          ] },
+        ],
+      },
+    ],
+  },
+}

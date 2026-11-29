@@ -1,10 +1,13 @@
 import { format } from 'date-fns'
-import type { Cell, ProjectionResult } from 'firefly-cashflow-engine'
+import type { Cell, ProjectionResult, RowBreakdownCategory } from 'firefly-cashflow-engine'
 
 export type GroupKey = 'income' | 'variable' | 'bills' | 'payments'
 
 /** Rows that can be expanded: the four groups plus the Balance row (per-account breakdown). */
-export type ExpandKey = GroupKey | 'balance' | 'minBeforeIncome'
+export type ExpandKey = GroupKey | 'balance' | 'minBeforeIncome' | `other:${string}`
+
+/** Engine rows whose Actual can be broken down by category into transactions. */
+export const OTHER_ROW_IDS = ['other-outflows', 'other-income']
 
 export type AccountBalanceRow = NonNullable<ProjectionResult['accountBalances']>['rows'][number]
 
@@ -15,10 +18,14 @@ export interface TableRow {
   plan?: number
   actual?: number
   cells?: (Cell | null)[]
-  kind: 'group' | 'child' | 'outflow' | 'net' | 'balance' | 'account' | 'cardDetail' | 'minBeforeIncome' | 'cashBeforeIncome'
+  kind: 'group' | 'child' | 'outflow' | 'net' | 'balance' | 'account' | 'cardDetail' | 'otherCategory' | 'minBeforeIncome' | 'cashBeforeIncome'
   groupKey?: GroupKey
   /** Balance row with an account breakdown: the key its expand toggle uses. */
   expandKey?: ExpandKey
+  /** Other outflows / Other income category sub-rows: the category with its transactions. */
+  category?: RowBreakdownCategory
+  /** Other category sub-rows: label of the row they break down. */
+  parentLabel?: string
   /** Account rows: the engine row they come from. */
   account?: AccountBalanceRow
   /** Card detail sub-rows: which card detail array they show (the card account is in `account`). */
@@ -74,6 +81,7 @@ export function buildTableRows(result: ProjectionResult, expanded: ReadonlySet<E
       kind: 'group', groupKey: key })
     if (expanded.has(key)) {
       for (const r of section.rows) {
+        const breakdown = OTHER_ROW_IDS.includes(r.id) && r.breakdown?.length ? r.breakdown : undefined
         rows.push({
           key: `${key}:${r.id}`,
           label: r.label,
@@ -83,7 +91,22 @@ export function buildTableRows(result: ProjectionResult, expanded: ReadonlySet<E
           cells: r.cells,
           kind: 'child',
           groupKey: key,
+          expandKey: breakdown ? `other:${key}:${r.id}` : undefined,
         })
+        if (breakdown && expanded.has(`other:${key}:${r.id}`)) {
+          for (const c of breakdown) {
+            rows.push({
+              key: `other:${key}:${r.id}:${c.category}`,
+              label: `↳ ${c.category}`,
+              values: [],
+              actual: c.actual,
+              kind: 'otherCategory',
+              groupKey: key,
+              category: c,
+              parentLabel: r.label,
+            })
+          }
+        }
       }
     }
   }

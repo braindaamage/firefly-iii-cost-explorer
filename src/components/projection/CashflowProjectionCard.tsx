@@ -7,6 +7,8 @@ import { exportProjectionCSV } from '../../lib/projection-csv'
 import { buildTableRows, columnLabels, DEFAULT_EXPANDED, monthLabel } from '../../lib/projection-rows'
 import type { AccountBalanceRow, ExpandKey, TableRow } from '../../lib/projection-rows'
 import { WarningChip } from '../ui/WarningChip'
+import { OtherBreakdownDrawer } from './OtherBreakdownDrawer'
+import type { OtherBreakdownSelection } from './OtherBreakdownDrawer'
 import { ProjectionSettingsPanel } from './ProjectionSettingsPanel'
 
 export interface CashflowProjectionCardProps {
@@ -180,9 +182,9 @@ function valueCellStyle(row: TableRow, value: number, cell: Cell | null | undefi
     textAlign: 'right',
     whiteSpace: 'nowrap',
     fontVariantNumeric: 'tabular-nums',
-    color: row.kind === 'cardDetail' ? '#9aa0a6' : row.kind === 'child' || row.kind === 'account' ? '#bdc1c6' : '#e8eaed',
-    fontWeight: row.kind === 'child' || row.kind === 'account' || row.kind === 'cardDetail' ? 400 : 500,
-    fontSize: row.kind === 'cardDetail' ? '12px' : undefined,
+    color: row.kind === 'cardDetail' || row.kind === 'otherCategory' ? '#9aa0a6' : row.kind === 'child' || row.kind === 'account' ? '#bdc1c6' : '#e8eaed',
+    fontWeight: row.kind === 'child' || row.kind === 'account' || row.kind === 'cardDetail' || row.kind === 'otherCategory' ? 400 : 500,
+    fontSize: row.kind === 'cardDetail' || row.kind === 'otherCategory' ? '12px' : undefined,
   }
   if (isNegativeBalance(row, value)) style.color = NEGATIVE_COLOR
   if (cell?.estimated) style.color = '#f9ab00'
@@ -264,10 +266,12 @@ function ProjectionTable({
   result,
   expanded,
   onToggle,
+  onSelectCategory,
 }: {
   result: ProjectionResult
   expanded: ReadonlySet<ExpandKey>
   onToggle: (key: ExpandKey) => void
+  onSelectCategory: (selection: OtherBreakdownSelection) => void
 }) {
   const rows = useMemo(() => buildTableRows(result, expanded), [result, expanded])
   const labels = columnLabels(result.months)
@@ -328,7 +332,7 @@ function ProjectionTable({
             const toggleKey: ExpandKey | undefined = row.kind === 'group' ? row.groupKey : row.expandKey
             const open = toggleKey !== undefined && expanded.has(toggleKey)
             const isAccount = row.kind === 'account'
-            const isDetail = row.kind === 'cardDetail'
+            const isDetail = row.kind === 'cardDetail' || row.kind === 'otherCategory'
             const rowBg = row.kind === 'balance' || row.kind === 'minBeforeIncome' || row.kind === 'cashBeforeIncome' ? BALANCE_BG : isAccount ? ACCOUNT_BG : undefined
             return (
               <tr
@@ -351,7 +355,16 @@ function ProjectionTable({
                   }}
                   title={isAccount ? accountLabelTitle(row.account!, result) : undefined}
                 >
-                  {toggleKey !== undefined ? (
+                  {row.kind === 'otherCategory' ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectCategory({ rowLabel: row.parentLabel ?? '', category: row.category! })}
+                      aria-label={`Show transactions of ${row.category!.category}`}
+                      style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'inherit', fontFamily, fontSize: '12px', textAlign: 'left' }}
+                    >
+                      {row.label}
+                    </button>
+                  ) : toggleKey !== undefined ? (
                     <button
                       type="button"
                       onClick={() => onToggle(toggleKey)}
@@ -389,6 +402,9 @@ function ProjectionTable({
                 </th>
                 <PlanActualCell testId="plan" row={row} value={row.plan} fmt={fmt} />
                 <PlanActualCell testId="actual" row={row} value={row.actual} fmt={fmt} overPlan />
+                {row.kind === 'otherCategory' && result.months.map((m, i) => (
+                  <td key={m} style={i === 0 ? { ...valueCellStyle(row, 0, null), ...separator } : valueCellStyle(row, 0, null)} />
+                ))}
                 {row.values.map((v, i) => {
                   const cell = row.cells?.[i]
                   return (
@@ -688,6 +704,7 @@ function MilestonesLine({ result, fmt }: { result: ProjectionResult; fmt: (n: nu
 export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowProjectionCardProps) {
   const breakpoint = useBreakpoint()
   const [expanded, setExpanded] = useState<ReadonlySet<ExpandKey>>(() => new Set(DEFAULT_EXPANDED))
+  const [selection, setSelection] = useState<OtherBreakdownSelection | null>(null)
   const [showSettings, setShowSettings] = useState(false)
   const [panelConfig, setPanelConfig] = useState<{ config: CashflowConfig; updatedAt: number } | null>(null)
 
@@ -862,7 +879,15 @@ export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowP
 
           <MilestonesLine result={result} fmt={fmt} />
 
-          <ProjectionTable result={result} expanded={expanded} onToggle={toggle} />
+          <ProjectionTable result={result} expanded={expanded} onToggle={toggle} onSelectCategory={setSelection} />
+          <OtherBreakdownDrawer
+            selection={selection}
+            monthLabel={monthLabel(result.months[0])}
+            baseUrl={baseUrl}
+            primaryCurrency={result.currency.code}
+            primaryDecimals={result.currency.decimalPlaces}
+            onClose={() => setSelection(null)}
+          />
           <ProjectionLegend />
 
           {result.incomeReference !== null && result.warnings.some((w) => w.code === 'noIncome') && (
