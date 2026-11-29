@@ -84,6 +84,33 @@ vi.mock('../../hooks/useForecastConfig', () => ({
   })),
 }))
 
+vi.mock('../../hooks/useProjection', () => ({
+  useProjection: vi.fn(() => ({
+    status: 'loading',
+    error: null,
+    result: null,
+    data: null,
+    config: {
+      version: 1,
+      horizonMonths: 12,
+      historyMonths: 6,
+      excludedCategories: [],
+      subscriptionOnlyCategories: [],
+      excludedAccountIds: [],
+      debtLinks: [],
+      fxOverrides: {},
+      rangeMode: 'mid',
+    },
+    isFetching: true,
+    horizonMonths: 12,
+    setHorizonMonths: vi.fn(),
+    rangeMode: 'mid',
+    setRangeMode: vi.fn(),
+    saveConfig: vi.fn(),
+    retry: vi.fn(),
+  })),
+}))
+
 vi.mock('../../hooks/useForecast', () => ({
   useForecast: vi.fn(() => ({
     status: 'loading',

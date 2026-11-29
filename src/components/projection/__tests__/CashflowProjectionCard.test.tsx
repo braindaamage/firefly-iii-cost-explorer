@@ -1,0 +1,160 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { CashflowProjectionCard } from '../CashflowProjectionCard'
+import type { UseProjectionResult } from '../../../hooks/useProjection'
+import { CONFIG, RESULT } from './fixtures'
+
+vi.mock('../../../hooks/useBreakpoint', () => ({ useBreakpoint: vi.fn(() => 'desktop') }))
+vi.mock('../../../api/categories', () => ({ fetchCategories: vi.fn(async () => [{ id: '1', name: 'Food' }]) }))
+vi.mock('../../../lib/projection-csv', () => ({ exportProjectionCSV: vi.fn() }))
+
+function makeProjection(over: Partial<UseProjectionResult> = {}): UseProjectionResult {
+  return {
+    status: 'ok',
+    error: null,
+    result: RESULT,
+    data: null,
+    config: CONFIG,
+    isFetching: false,
+    horizonMonths: 12,
+    setHorizonMonths: vi.fn(),
+    rangeMode: 'mid',
+    setRangeMode: vi.fn(),
+    saveConfig: vi.fn(async () => {}),
+    retry: vi.fn(),
+    ...over,
+  }
+}
+
+function renderCard(projection: UseProjectionResult) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <CashflowProjectionCard projection={projection} baseUrl="https://ff.example.com" token="t" />
+    </QueryClientProvider>,
+  )
+}
+
+describe('CashflowProjectionCard', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('renders month columns with "Rest of" for the first one', () => {
+    renderCard(makeProjection())
+    const cols = screen.getAllByTestId('projection-column').map((c) => c.textContent)
+    expect(cols).toEqual(['Rest of Nov', 'Dec 26', 'Jan 27'])
+    expect(screen.getByText('Cash flow projection')).toBeInTheDocument()
+  })
+
+  it('collapses groups by default except Planned payments, and toggles them', async () => {
+    const user = userEvent.setup()
+    renderCard(makeProjection())
+    expect(screen.queryByTestId('projection-row-variable:Food')).not.toBeInTheDocument()
+    expect(screen.getByTestId('projection-row-payments:m100')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Expand Variable spending' }))
+    expect(screen.getByTestId('projection-row-variable:Food')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Collapse Planned payments' }))
+    expect(screen.queryByTestId('projection-row-payments:m100')).not.toBeInTheDocument()
+  })
+
+  it('shows negative balance in red', () => {
+    renderCard(makeProjection())
+    const cells = within(screen.getByTestId('projection-row-balance')).getAllByRole('cell')
+    expect(cells[2]).toHaveAttribute('data-negative', 'true')
+    expect(cells[2]).toHaveStyle({ color: '#f28b82' })
+    expect(cells[0]).not.toHaveAttribute('data-negative')
+  })
+
+  it('marks manual, estimated and range cells with tooltips', async () => {
+    const user = userEvent.setup()
+    renderCard(makeProjection())
+    await user.click(screen.getByRole('button', { name: 'Expand Variable spending' }))
+
+    const food = within(screen.getByTestId('projection-row-variable:Food')).getAllByRole('cell')
+    expect(food[0]).toHaveAttribute('data-estimated', 'true')
+    expect(food[0]).toHaveStyle({ color: '#f9ab00' })
+
+    const travel = within(screen.getByTestId('projection-row-variable:Travel')).getAllByRole('cell')
+    expect(travel[1]).toHaveAttribute('data-manual', 'true')
+    expect(travel[1].getAttribute('title')).toContain('Manual override')
+    expect(travel[1].getAttribute('title')).toContain('trip-1')
+
+    const payment = within(screen.getByTestId('projection-row-payments:m100')).getAllByRole('cell')
+    expect(payment[1]).toHaveAttribute('data-range', 'true')
+    expect(payment[1].getAttribute('title')).toMatch(/1.?400.*–.*1.?600/)
+    expect(payment[1].getAttribute('title')).toContain('2026-12-21')
+  })
+
+  it('renders meta line with history, rates and starting balance', () => {
+    renderCard(makeProjection())
+    const meta = screen.getByTestId('projection-meta').textContent ?? ''
+    expect(meta).toContain('2026-05-01–2026-11-29 (5 months)')
+    expect(meta).toContain('USD ×0.9200 (2026-11-20)')
+    expect(meta).toContain('Starting balance')
+  })
+
+  it('shows debts with payoff month or "Beyond horizon"', () => {
+    renderCard(makeProjection())
+    expect(within(screen.getByTestId('debt-d1')).getByText('Paid off: Jan 27')).toBeInTheDocument()
+    expect(within(screen.getByTestId('debt-d2')).getByText('Beyond horizon')).toBeInTheDocument()
+  })
+
+  it('lists account needs only for future months in the horizon', () => {
+    renderCard(makeProjection())
+    const section = screen.getByRole('region', { name: 'Account needs' })
+    expect(section.textContent).toContain('BBVA Negocios needs')
+    expect(section.textContent).toContain('before 2026-12-21')
+    expect(section.textContent).not.toContain('2026-10-05')
+  })
+
+  it('renders warnings as chips', () => {
+    renderCard(makeProjection())
+    expect(screen.getByTestId('projection-warning-negativeBalance')).toHaveTextContent('Balance goes negative in Jan 27')
+    expect(screen.getByTestId('projection-warning-noHistory')).toBeInTheDocument()
+  })
+
+  it('shows skeleton while loading and an error with retry', async () => {
+    const user = userEvent.setup()
+    const { unmount } = renderCard(makeProjection({ status: 'loading', result: null }))
+    expect(screen.getByTestId('projection-skeleton')).toBeInTheDocument()
+    unmount()
+
+    const retry = vi.fn()
+    renderCard(makeProjection({ status: 'error', result: null, error: new Error('boom'), retry }))
+    expect(screen.getByRole('alert')).toHaveTextContent('boom')
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(retry).toHaveBeenCalled()
+  })
+
+  it('changes horizon and range mode through the controls', async () => {
+    const user = userEvent.setup()
+    const projection = makeProjection()
+    renderCard(projection)
+    await user.click(screen.getByRole('button', { name: '24' }))
+    expect(projection.setHorizonMonths).toHaveBeenCalledWith(24)
+    await user.click(screen.getByRole('button', { name: 'max' }))
+    expect(projection.setRangeMode).toHaveBeenCalledWith('max')
+    const input = screen.getByLabelText('Horizon months')
+    await user.clear(input)
+    await user.type(input, '9')
+    expect(projection.setHorizonMonths).toHaveBeenLastCalledWith(9)
+    expect(screen.getByRole('button', { name: '12' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('exports CSV with the expanded groups', async () => {
+    const user = userEvent.setup()
+    renderCard(makeProjection())
+    await user.click(screen.getByRole('button', { name: 'Export CSV' }))
+    const { exportProjectionCSV } = await import('../../../lib/projection-csv')
+    expect(exportProjectionCSV).toHaveBeenCalledWith(RESULT, new Set(['payments']))
+  })
+
+  it('opens the settings panel from the gear button', async () => {
+    const user = userEvent.setup()
+    renderCard(makeProjection())
+    await user.click(screen.getByRole('button', { name: 'Open projection settings' }))
+    expect(screen.getByTestId('projection-settings')).toBeInTheDocument()
+  })
+})

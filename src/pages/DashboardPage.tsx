@@ -14,6 +14,7 @@ import { TransactionDrawer } from '../components/drawer/TransactionDrawer'
 import { ErrorBanner } from '../components/ui/ErrorBanner'
 import { AccountBalancePanel } from '../components/balance/AccountBalancePanel'
 import { ForecastCard } from '../components/forecast/ForecastCard'
+import { CashflowProjectionCard } from '../components/projection/CashflowProjectionCard'
 import { useFilters } from '../hooks/useFilters'
 import { useConfig } from '../hooks/useConfig'
 import { useBreakpoint } from '../hooks/useBreakpoint'
@@ -27,6 +28,7 @@ import { useNetWorth } from '../hooks/useNetWorth'
 import { useStableToday } from '../hooks/useStableToday'
 import { useForecast } from '../hooks/useForecast'
 import { useForecastConfig } from '../hooks/useForecastConfig'
+import { useProjection } from '../hooks/useProjection'
 import { useExchangeRates } from '../hooks/useExchangeRates'
 import { computeForecastOverlay } from '../lib/forecast-overlay'
 import type { BreakdownRow } from '../types/breakdown'
@@ -58,6 +60,7 @@ export function DashboardPage() {
   const today = useStableToday()
   const forecast = useForecast(config?.baseUrl ?? '', config?.apiToken ?? '', today)
   const { config: forecastConfig } = useForecastConfig(config?.baseUrl ?? '', config?.apiToken ?? '')
+  const projection = useProjection(config?.baseUrl ?? '', config?.apiToken ?? '', today)
 
   // currencies query — same queryKey as useForecast internals; TanStack deduplicates to one request
   const currenciesQuery = useQuery({
@@ -241,6 +244,12 @@ export function DashboardPage() {
           groupBy={filters.groupBy}
           onRowClick={handleRowClick}
           onExportCSV={handleExportBreakdownCSV}
+        />
+
+        <CashflowProjectionCard
+          projection={projection}
+          baseUrl={config?.baseUrl ?? ''}
+          token={config?.apiToken ?? ''}
         />
       </main>
 
