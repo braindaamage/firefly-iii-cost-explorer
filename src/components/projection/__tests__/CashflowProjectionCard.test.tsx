@@ -404,7 +404,7 @@ describe('CashflowProjectionCard', () => {
       expect(list).toHaveTextContent('Checking → Visa')
       expect(list).toHaveTextContent('card payment')
       expect(list).toHaveTextContent('Dollar savings → Checking')
-      expect(list).toHaveTextContent('auto top-up')
+      expect(list).toHaveTextContent('allocation')
       await user.click(screen.getByRole('button', { name: /Projected transfers/ }))
       expect(screen.queryByTestId('account-transfers')).not.toBeInTheDocument()
     })

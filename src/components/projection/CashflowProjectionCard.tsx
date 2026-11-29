@@ -447,7 +447,14 @@ function ProjectionLegend() {
 
 // ─── Balance breakdown notes (under the table) ────────────────────────────────
 
-const REASON_LABELS = { cardPayment: 'card payment', autoTopUp: 'auto top-up', surplus: 'surplus' } as const
+const REASON_LABELS = {
+  cardPayment: 'card payment',
+  allocation: 'allocation',
+  fund: 'to fund',
+  cover: 'cover',
+  autoTopUp: 'auto top-up',
+  surplus: 'surplus',
+} as const
 
 function BalanceNotes({ result }: { result: ProjectionResult }) {
   const balances = result.accountBalances

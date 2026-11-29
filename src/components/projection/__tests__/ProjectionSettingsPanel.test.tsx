@@ -81,7 +81,7 @@ describe('ProjectionSettingsPanel', () => {
     const user = userEvent.setup()
     const accountsCfg = {
       incomeAccountId: '1',
-      operatingAccountIds: ['1', '4'],
+      fundAccountId: '4',
       defaultAccountId: '4',
       cards: [{ accountId: '8', cutDay: 5, payDay: 25, fromAccountId: '1', rule: 'statement' as const, paymentOverrides: [] }],
     }
