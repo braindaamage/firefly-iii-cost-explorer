@@ -4,7 +4,7 @@ import type { Cell, ProjectionResult } from 'firefly-cashflow-engine'
 export type GroupKey = 'income' | 'variable' | 'bills' | 'payments'
 
 /** Rows that can be expanded: the four groups plus the Balance row (per-account breakdown). */
-export type ExpandKey = GroupKey | 'balance'
+export type ExpandKey = GroupKey | 'balance' | 'minBeforeIncome'
 
 export type AccountBalanceRow = NonNullable<ProjectionResult['accountBalances']>['rows'][number]
 
@@ -21,6 +21,8 @@ export interface TableRow {
   expandKey?: ExpandKey
   /** Account rows: the engine row they come from. */
   account?: AccountBalanceRow
+  /** Account rows: which table row they break down (end-of-month Balance or Min. before income). */
+  breakdown?: 'balance' | 'minBeforeIncome'
   /** Min. before income row: per month, the day of the lowest balance and the income it precedes. */
   minDates?: (string | null)[]
   incomeDates?: (string | null)[]
@@ -113,6 +115,7 @@ export function buildTableRows(result: ProjectionResult, expanded: ReadonlySet<E
         values: a.endOfMonthPrimary,
         kind: 'account',
         account: a,
+        breakdown: 'balance',
       })
     }
   }
@@ -123,6 +126,20 @@ export function buildTableRows(result: ProjectionResult, expanded: ReadonlySet<E
     kind: 'minBeforeIncome',
     minDates: result.minBeforeIncome.date,
     incomeDates: result.minBeforeIncome.incomeDate,
+    expandKey: accounts.length > 0 ? 'minBeforeIncome' : undefined,
   })
+  if (accounts.length > 0 && expanded.has('minBeforeIncome')) {
+    for (const a of accounts) {
+      rows.push({
+        key: `minAccount:${a.id}`,
+        label: a.kind === 'unassigned' ? 'Unassigned' : a.name,
+        values: a.minBeforeIncomePrimary,
+        kind: 'account',
+        account: a,
+        breakdown: 'minBeforeIncome',
+        minDates: result.minBeforeIncome.date,
+      })
+    }
+  }
   return rows
 }

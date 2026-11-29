@@ -233,6 +233,11 @@ function accountCellTitle(a: AccountBalanceRow, i: number, result: ProjectionRes
   return accountMoney(a.endOfMonth[i], a.currency, result)
 }
 
+/** Min. before income breakdown cell: the amount in the account currency and the moment of the lowest total. */
+function accountMinCellTitle(a: AccountBalanceRow, i: number, date: string | null | undefined, result: ProjectionResult): string {
+  return `${accountMoney(a.minBeforeIncome[i], a.currency, result)} ${date ? `on ${date}` : 'at the start of the month'}`
+}
+
 function accountLabelTitle(a: AccountBalanceRow, result: ProjectionResult): string {
   const { code, decimalPlaces } = result.currency
   const parts = [`Today: ${accountMoney(a.start, a.currency, result)}`]
@@ -308,7 +313,7 @@ function ProjectionTable({
             const toggleKey: ExpandKey | undefined = row.kind === 'group' ? row.groupKey : row.expandKey
             const open = toggleKey !== undefined && expanded.has(toggleKey)
             const isAccount = row.kind === 'account'
-            const rowBg = row.kind === 'balance' ? BALANCE_BG : isAccount ? ACCOUNT_BG : undefined
+            const rowBg = row.kind === 'balance' || row.kind === 'minBeforeIncome' ? BALANCE_BG : isAccount ? ACCOUNT_BG : undefined
             return (
               <tr
                 key={row.key}
@@ -374,7 +379,9 @@ function ProjectionTable({
                       key={result.months[i]}
                       title={
                         isAccount
-                          ? accountCellTitle(row.account!, i, result)
+                          ? row.breakdown === 'minBeforeIncome'
+                            ? accountMinCellTitle(row.account!, i, row.minDates?.[i], result)
+                            : accountCellTitle(row.account!, i, result)
                           : row.kind === 'minBeforeIncome'
                             ? minBeforeIncomeTitle(row.minDates?.[i], row.incomeDates?.[i])
                             : cellTitle(cell, fmt)
@@ -438,7 +445,9 @@ function ProjectionLegend() {
         Balance: expand to see each account&apos;s end-of-month balance (cards included; sum = Balance)
       </span>
       <span style={item}>
-        Min. before income: lowest total balance of the month before its main income (Balance already includes an end-of-month salary)
+        Min. before income: lowest total balance of the month before its main income (Balance already includes an end-of-month salary){' '}
+        <span aria-hidden="true" style={{ ...sample, color: '#9aa0a6' }}>▶</span>{' '}
+        expand to see where the money is at that moment
       </span>
       <span style={item}>hover a cell for dates, items and range</span>
     </div>
@@ -467,8 +476,18 @@ function BalanceNotes({ result }: { result: ProjectionResult }) {
   const nameOf = (id: string) => names.get(id) ?? id
   const mismatched = result.months.filter((_, i) => Math.abs(balances.check[i] ?? 0) >= 0.005)
 
+  const mismatchedMin = result.months.filter((_, i) => Math.abs((balances.checkMinBeforeIncome ?? [])[i] ?? 0) >= 0.005)
+
   return (
     <>
+      {mismatchedMin.length > 0 && (
+        <div>
+          <WarningChip
+            label={`Account breakdown does not match Min. before income in: ${mismatchedMin.map(monthLabel).join(', ')}`}
+            testId="account-min-mismatch"
+          />
+        </div>
+      )}
       {mismatched.length > 0 && (
         <div>
           <WarningChip
