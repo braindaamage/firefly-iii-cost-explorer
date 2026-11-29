@@ -217,23 +217,127 @@ describe('CashflowProjectionCard', () => {
     expect(screen.queryByRole('region', { name: 'Account needs' })).not.toBeInTheDocument()
   })
 
-  it('renders warnings as chips', () => {
-    renderCard(makeProjection())
-    expect(screen.getByTestId('projection-warning-negativeBalance')).toHaveTextContent('Balance goes negative in Jan 27')
-    expect(screen.getByTestId('projection-warning-noHistory')).toBeInTheDocument()
-  })
-
-  it('renders the staleRate and invalidBill warnings like any other', () => {
-    const result = {
-      ...RESULT,
-      warnings: [
-        { code: 'staleRate' as const, currency: 'USD', message: 'USD rate is 12 days old' },
-        { code: 'invalidBill' as const, itemId: 'b9', message: 'Subscription b9 has an invalid date' },
-      ],
+  describe('warnings section', () => {
+    const open = async () => {
+      await userEvent.click(screen.getByTestId('projection-warnings-toggle'))
     }
-    renderCard(makeProjection({ result }))
-    expect(screen.getByTestId('projection-warning-staleRate')).toHaveTextContent('USD rate is 12 days old')
-    expect(screen.getByTestId('projection-warning-invalidBill')).toHaveTextContent('invalid date')
+    const withWarnings = (over: Record<string, unknown>) => makeProjection({ result: { ...RESULT, ...over } as typeof RESULT })
+
+    it('is collapsed by default with a summary, and expands on click', async () => {
+      renderCard(makeProjection())
+      const toggle = screen.getByTestId('projection-warnings-toggle')
+      expect(toggle).toHaveTextContent('Warnings: 1 cash shortfall · 1 below zero · 1 to check')
+      expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.queryByTestId('projection-warnings-body')).not.toBeInTheDocument()
+      await open()
+      expect(screen.getByTestId('projection-warnings-body')).toBeInTheDocument()
+      expect(screen.getByTestId('projection-warning-noHistory')).toHaveTextContent('No history available')
+    })
+
+    it('is hidden when every group is empty', () => {
+      renderCard(withWarnings({ warnings: [], cashBeforeIncome: { value: [1, 2, 3], date: [null, null, null] }, minBeforeIncome: { ...RESULT.minBeforeIncome, value: [1, 2, 3] } }))
+      expect(screen.queryByRole('region', { name: 'Warnings' })).not.toBeInTheDocument()
+    })
+
+    it('computes a single-month run with its accounts (cards excluded)', async () => {
+      renderCard(makeProjection())
+      await open()
+      const row = screen.getByTestId('projection-warning-cash-run')
+      expect(row).toHaveTextContent('Dec 26')
+      expect(row).toHaveTextContent('-€20.00')
+      expect(row).not.toHaveTextContent('worst')
+      expect(row).toHaveTextContent('Checking')
+      expect(row).not.toHaveTextContent('Visa')
+      expect(row).not.toHaveTextContent('Dollar savings')
+    })
+
+    it('computes multi-month runs with the worst month, and splits separate runs', async () => {
+      renderCard(
+        withWarnings({
+          months: ['2026-11', '2026-12', '2027-01', '2027-02', '2027-03'],
+          cashBeforeIncome: { value: [-5, -30, -10, 50, -1], date: [null, null, null, null, null] },
+          minBeforeIncome: { ...RESULT.minBeforeIncome, value: [1, 1, 1, 1, 1] },
+          accountBalances: {
+            ...RESULT.accountBalances!,
+            rows: RESULT.accountBalances!.rows.map((a) =>
+              a.id === '1' ? { ...a, minBeforeIncomePrimary: [-5, -30, 0, 0, 0] } : a.id === '2' ? { ...a, minBeforeIncomePrimary: [0, 0, -10, 0, -1] } : a,
+            ),
+          },
+          warnings: [],
+        }),
+      )
+      await open()
+      const rows = screen.getAllByTestId('projection-warning-cash-run')
+      expect(rows).toHaveLength(2)
+      expect(rows[0]).toHaveTextContent('Nov 26 → Jan 27')
+      expect(rows[0]).toHaveTextContent('-€30.00')
+      expect(rows[0]).toHaveTextContent('(worst Dec 26)')
+      expect(rows[0]).toHaveTextContent('Checking, Dollar savings')
+      expect(rows[1]).toHaveTextContent('Mar 27')
+      expect(rows[1]).toHaveTextContent('Dollar savings')
+    })
+
+    it('falls back to insufficientFunds account names when no account row is negative', async () => {
+      renderCard(
+        withWarnings({
+          accountBalances: { ...RESULT.accountBalances!, rows: RESULT.accountBalances!.rows.map((a) => ({ ...a, minBeforeIncomePrimary: a.minBeforeIncomePrimary.map(() => 5) })) },
+          warnings: [{ code: 'insufficientFunds', month: '2026-12', accountId: '2', message: 'Not enough' }],
+        }),
+      )
+      await open()
+      expect(screen.getByTestId('projection-warning-cash-run')).toHaveTextContent('Dollar savings')
+    })
+
+    it('puts the original messages of the derived codes in each row tooltip', async () => {
+      renderCard(
+        withWarnings({
+          warnings: [
+            { code: 'shortCashBeforeIncome', month: '2026-12', message: 'Cash short in Dec' },
+            { code: 'insufficientFunds', month: '2026-12', message: 'Insufficient in Dec' },
+            { code: 'shortCashBeforeIncome', month: '2027-01', message: 'Outside the run' },
+            { code: 'shortBeforeIncome', month: '2026-12', message: 'Total short in Dec' },
+            { code: 'negativeBalance', month: '2026-12', message: 'Negative in Dec' },
+            { code: 'negativeBalanceAtMax', month: '2026-12', message: 'Negative at max in Dec' },
+          ],
+        }),
+      )
+      await open()
+      const cashTitle = screen.getByTestId('projection-warning-cash-run').getAttribute('title')
+      expect(cashTitle).toContain('Cash short in Dec')
+      expect(cashTitle).toContain('Insufficient in Dec')
+      expect(cashTitle).not.toContain('Outside the run')
+      expect(cashTitle).not.toContain('Total short')
+      const totalRow = screen.getByTestId('projection-warning-total-run')
+      expect(totalRow).toHaveTextContent('Dec 26')
+      expect(totalRow).toHaveTextContent('-€50.00')
+      const totalTitle = totalRow.getAttribute('title')
+      expect(totalTitle).toContain('Total short in Dec')
+      expect(totalTitle).toContain('Negative in Dec')
+      expect(totalTitle).toContain('Negative at max in Dec')
+      expect(totalTitle).not.toContain('Cash short')
+    })
+
+    it('"To check" excludes the derived codes and dedupes identical messages', async () => {
+      const derived = ['insufficientFunds', 'shortCashBeforeIncome', 'shortBeforeIncome', 'negativeBalance', 'negativeBalanceAtMax', 'overdraft', 'topUpNeeded']
+      renderCard(
+        withWarnings({
+          warnings: [
+            ...derived.map((code) => ({ code, message: `derived ${code}` })),
+            { code: 'staleRate', currency: 'USD', message: 'USD rate is 12 days old' },
+            { code: 'staleRate', currency: 'USD', message: 'USD rate is 12 days old' },
+            { code: 'invalidBill', itemId: 'b9', month: '2026-12', message: 'Subscription b9 has an invalid date' },
+          ],
+        }),
+      )
+      expect(screen.getByTestId('projection-warnings-toggle')).toHaveTextContent('2 to check')
+      await open()
+      const check = screen.getByTestId('projection-warnings-check')
+      expect(within(check).getAllByTestId('projection-warning-staleRate')).toHaveLength(1)
+      expect(check).toHaveTextContent('USD rate is 12 days old')
+      expect(check).toHaveTextContent('Dec 26')
+      expect(check).toHaveTextContent('invalid date')
+      expect(check.textContent).not.toContain('derived')
+    })
   })
 
   it('shows skeleton while loading and an error with retry', async () => {
@@ -665,15 +769,6 @@ describe('CashflowProjectionCard', () => {
       expect(screen.getByTestId('projection-legend')).toHaveTextContent(
         "Balance: expand to see each account's end-of-month balance (cards included; sum = Balance)",
       )
-    })
-
-    it('renders the new account warnings through the generic warnings section', () => {
-      const warnings = (['topUpNeeded', 'overdraft', 'cardDebtGrowing', 'invalidAccountsConfig'] as const).map((code) => ({
-        code,
-        message: `msg ${code}`,
-      }))
-      renderCard(makeProjection({ result: { ...RESULT, warnings } }))
-      for (const w of warnings) expect(screen.getByTestId(`projection-warning-${w.code}`)).toHaveTextContent(w.message)
     })
   })
 

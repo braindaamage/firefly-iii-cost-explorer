@@ -9,6 +9,7 @@ import type { AccountBalanceRow, ExpandKey, TableRow } from '../../lib/projectio
 import { WarningChip } from '../ui/WarningChip'
 import { OtherBreakdownDrawer } from './OtherBreakdownDrawer'
 import type { OtherBreakdownSelection } from './OtherBreakdownDrawer'
+import { WarningsSection } from './WarningsSection'
 import { ProjectionSettingsPanel } from './ProjectionSettingsPanel'
 
 export interface CashflowProjectionCardProps {
@@ -699,22 +700,6 @@ function AccountNeedsSection({ result }: { result: ProjectionResult }) {
   )
 }
 
-function WarningsSection({ result }: { result: ProjectionResult }) {
-  if (result.warnings.length === 0) return null
-  return (
-    <section aria-label="Warnings" style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-      {result.warnings.map((w, i) => (
-        <WarningChip
-          key={`${w.code}-${w.itemId ?? ''}-${w.month ?? ''}-${i}`}
-          label={w.message}
-          title={[w.code, w.month, w.itemId].filter(Boolean).join(' · ')}
-          testId={`projection-warning-${w.code}`}
-        />
-      ))}
-    </section>
-  )
-}
-
 // ─── Card ─────────────────────────────────────────────────────────────────────
 
 function MilestonesList({ result, fmt }: { result: ProjectionResult; fmt: (n: number) => string }) {
@@ -962,7 +947,7 @@ export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowP
 
           <BalanceNotes result={result} />
           <AccountNeedsSection result={result} />
-          <WarningsSection result={result} />
+          <WarningsSection result={result} fmt={fmt} />
         </>
       )}
     </div>
