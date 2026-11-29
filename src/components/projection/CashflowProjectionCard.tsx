@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { Cell, ProjectionResult, RangeMode } from 'firefly-cashflow-engine'
+import type { Cell, CashflowConfig, ProjectionResult, RangeMode } from 'firefly-cashflow-engine'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import type { UseProjectionResult } from '../../hooks/useProjection'
 import { formatCurrency } from '../../lib/format-currency'
@@ -331,9 +331,7 @@ function DebtsSection({ result }: { result: ProjectionResult }) {
 
 function AccountNeedsSection({ result }: { result: ProjectionResult }) {
   const { code, decimalPlaces } = result.currency
-  const needs = result.accountNeeds.filter(
-    (n) => result.months.includes(n.month) && n.earliestDate >= result.meta.today,
-  )
+  const needs = result.accountNeeds.filter((n) => result.months.includes(n.month))
   if (needs.length === 0) return null
   const byMonth = result.months
     .map((m) => ({ month: m, items: needs.filter((n) => n.month === m) }))
@@ -348,6 +346,11 @@ function AccountNeedsSection({ result }: { result: ProjectionResult }) {
             {g.items.map((n) => (
               <li key={`${n.accountId}-${n.month}`}>
                 {n.accountName} needs {formatCurrency(n.amount, code, decimalPlaces)} before {n.earliestDate}
+                {n.earliestDate < result.meta.today && (
+                  <span data-testid="account-need-overdue" style={{ color: '#f9ab00', marginLeft: '6px' }}>
+                    overdue
+                  </span>
+                )}
               </li>
             ))}
           </ul>
@@ -379,8 +382,21 @@ export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowP
   const breakpoint = useBreakpoint()
   const [expanded, setExpanded] = useState<ReadonlySet<GroupKey>>(() => new Set(DEFAULT_EXPANDED))
   const [showSettings, setShowSettings] = useState(false)
+  const [panelConfig, setPanelConfig] = useState<{ config: CashflowConfig; updatedAt: number } | null>(null)
 
-  const { status, result, data, config } = projection
+  const { status, result, data, configReady, configError } = projection
+
+  async function toggleSettings() {
+    if (showSettings) {
+      setShowSettings(false)
+      return
+    }
+    // Re-read the stored config so the panel never edits (and saves) a stale copy.
+    const fresh = await projection.refetchConfig()
+    if (!fresh) return
+    setPanelConfig(fresh)
+    setShowSettings(true)
+  }
 
   function toggle(key: GroupKey) {
     setExpanded((prev) => {
@@ -420,8 +436,24 @@ export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowP
           type="button"
           aria-label="Open projection settings"
           aria-expanded={showSettings}
-          onClick={() => setShowSettings((s) => !s)}
-          style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#9aa0a6', padding: 0, display: 'flex' }}
+          disabled={!configReady}
+          title={
+            configReady
+              ? undefined
+              : configError
+                ? `Settings unavailable: the stored configuration could not be loaded (${configError.message})`
+                : 'Settings unavailable until the stored configuration is loaded'
+          }
+          onClick={() => void toggleSettings()}
+          style={{
+            background: 'none',
+            border: 'none',
+            cursor: configReady ? 'pointer' : 'not-allowed',
+            opacity: configReady ? 1 : 0.4,
+            color: '#9aa0a6',
+            padding: 0,
+            display: 'flex',
+          }}
         >
           <GearIcon />
         </button>
@@ -435,11 +467,12 @@ export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowP
         </button>
       </div>
 
-      {showSettings && (
+      {showSettings && panelConfig && (
         <ProjectionSettingsPanel
+          key={panelConfig.updatedAt}
           baseUrl={baseUrl}
           token={token}
-          config={config}
+          config={panelConfig.config}
           accounts={data?.accounts ?? []}
           bills={data?.bills ?? []}
           onSave={projection.saveConfig}

@@ -17,6 +17,11 @@ export interface UseProjectionResult {
   result: ProjectionResult | null
   data: ProjectionData | null
   config: CashflowConfig
+  /** True once the stored config was read successfully (the defaults are not a valid base to save). */
+  configReady: boolean
+  configError: Error | null
+  /** Re-reads the stored config; null when the read failed. */
+  refetchConfig: () => Promise<{ config: CashflowConfig; updatedAt: number } | null>
   isFetching: boolean
   horizonMonths: number
   setHorizonMonths: (months: number) => void
@@ -105,6 +110,11 @@ export function useProjection(baseUrl: string, token: string, today: Date): UseP
     [baseUrl, token, queryClient],
   )
 
+  const refetchConfig = useCallback(async () => {
+    const r = await configQuery.refetch()
+    return r.data ? { config: r.data, updatedAt: r.dataUpdatedAt } : null
+  }, [configQuery])
+
   const retry = useCallback(() => {
     void configQuery.refetch()
     void dataQuery.refetch()
@@ -116,6 +126,9 @@ export function useProjection(baseUrl: string, token: string, today: Date): UseP
     result: computed.result,
     data,
     config: effectiveConfig,
+    configReady: configQuery.isSuccess,
+    configError: (configQuery.error as Error | null) ?? null,
+    refetchConfig,
     isFetching: configQuery.isFetching || dataQuery.isFetching,
     horizonMonths,
     setHorizonMonths: setHorizonOverride,

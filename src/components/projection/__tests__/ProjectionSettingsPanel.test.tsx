@@ -19,14 +19,14 @@ const accounts = [
 ] as AccountInput[]
 const bills = [{ id: '5', name: 'Mortgage payment' }] as BillInput[]
 
-function setup(onSave = vi.fn(async () => {}), onClose = vi.fn()) {
+function setup(onSave = vi.fn(async () => {}), onClose = vi.fn(), config = CONFIG) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
       <ProjectionSettingsPanel
         baseUrl="https://ff.example.com"
         token="t"
-        config={CONFIG}
+        config={config}
         accounts={accounts}
         bills={bills}
         onSave={onSave}
@@ -62,6 +62,19 @@ describe('ProjectionSettingsPanel', () => {
       debtLinks: [{ liabilityId: '9', billId: '5' }],
     })
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('keeps fields it does not edit when saving', async () => {
+    const user = userEvent.setup()
+    const read = { ...CONFIG, fxOverrides: { USD: 0.9 }, excludedAccountIds: ['3', '4'], extra: 'keep' } as typeof CONFIG
+    const { onSave } = setup(undefined, undefined, read)
+    await screen.findAllByLabelText('Food')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    const saved = (onSave.mock.calls as unknown as unknown[][])[0][0] as Record<string, unknown>
+    expect(saved.fxOverrides).toEqual({ USD: 0.9 })
+    expect(saved.excludedAccountIds).toEqual(['3', '4'])
+    expect(saved.extra).toBe('keep')
   })
 
   it('only offers liabilities in the debt link select', async () => {

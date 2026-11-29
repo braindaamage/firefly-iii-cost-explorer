@@ -136,7 +136,8 @@ export function ProjectionSettingsPanel({
     setSaving(true)
     setError(null)
     try {
-      await onSave(parsed.data)
+      // Start from the config that was read so fields the panel does not edit survive.
+      await onSave({ ...config, ...parsed.data })
       onClose()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save the settings')

@@ -17,6 +17,9 @@ function makeProjection(over: Partial<UseProjectionResult> = {}): UseProjectionR
     result: RESULT,
     data: null,
     config: CONFIG,
+    configReady: true,
+    configError: null,
+    refetchConfig: vi.fn(async () => ({ config: CONFIG, updatedAt: 1 })),
     isFetching: false,
     horizonMonths: 12,
     setHorizonMonths: vi.fn(),
@@ -164,10 +167,48 @@ describe('CashflowProjectionCard', () => {
     expect(exportProjectionCSV).toHaveBeenCalledWith(RESULT, new Set(['payments']))
   })
 
+  it('shows overdue account needs of the current month with their sum and an overdue mark', () => {
+    const today = RESULT.meta.today
+    const result = {
+      ...RESULT,
+      accountNeeds: [{ accountId: '7', accountName: 'BBVA Negocios', month: RESULT.months[0], amount: 750, earliestDate: '2000-01-20' }],
+    }
+    renderCard(makeProjection({ result }))
+    const section = screen.getByRole('region', { name: 'Account needs' })
+    expect(section.textContent).toContain('BBVA Negocios needs')
+    expect(section.textContent).toContain('750')
+    expect(within(section).getByTestId('account-need-overdue')).toHaveTextContent('overdue')
+    expect('2000-01-20' < today).toBe(true)
+  })
+
+  it('disables the gear without a loaded config and explains why', () => {
+    renderCard(makeProjection({ configReady: false, configError: new Error('boom') }))
+    const gear = screen.getByRole('button', { name: 'Open projection settings' })
+    expect(gear).toBeDisabled()
+    expect(gear.getAttribute('title')).toContain('boom')
+  })
+
+  it('re-reads the config when opening and mounts the panel with the fresh copy', async () => {
+    const user = userEvent.setup()
+    const fresh = { ...CONFIG, historyMonths: 11 }
+    const refetchConfig = vi.fn(async () => ({ config: fresh, updatedAt: 2 }))
+    renderCard(makeProjection({ refetchConfig }))
+    await user.click(screen.getByRole('button', { name: 'Open projection settings' }))
+    expect(refetchConfig).toHaveBeenCalledTimes(1)
+    expect(await screen.findByLabelText('History months')).toHaveValue(11)
+  })
+
+  it('does not open the panel when the refetch fails', async () => {
+    const user = userEvent.setup()
+    renderCard(makeProjection({ refetchConfig: vi.fn(async () => null) }))
+    await user.click(screen.getByRole('button', { name: 'Open projection settings' }))
+    expect(screen.queryByTestId('projection-settings')).not.toBeInTheDocument()
+  })
+
   it('opens the settings panel from the gear button', async () => {
     const user = userEvent.setup()
     renderCard(makeProjection())
     await user.click(screen.getByRole('button', { name: 'Open projection settings' }))
-    expect(screen.getByTestId('projection-settings')).toBeInTheDocument()
+    expect(await screen.findByTestId('projection-settings')).toBeInTheDocument()
   })
 })
