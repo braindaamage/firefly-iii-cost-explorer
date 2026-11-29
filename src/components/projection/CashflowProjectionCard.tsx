@@ -384,6 +384,151 @@ function ProjectionLegend() {
 
 // ─── Debts, account needs, warnings ───────────────────────────────────────────
 
+// ─── Balance by account ───────────────────────────────────────────────────────
+
+const REASON_LABELS = { cardPayment: 'card payment', autoTopUp: 'auto top-up' } as const
+const NEGATIVE_COLOR = '#f28b82'
+
+function AccountBalancesSection({ result }: { result: ProjectionResult }) {
+  const balances = result.accountBalances
+  const [showTransfers, setShowTransfers] = useState(false)
+  if (!balances || balances.rows.length === 0) return null
+
+  const { code, decimalPlaces } = result.currency
+  const primary = (n: number) => formatCurrency(n, code, decimalPlaces)
+  const names = new Map(balances.rows.map((r) => [r.id, r.name]))
+  const nameOf = (id: string) => names.get(id) ?? id
+
+  const headStyle: React.CSSProperties = { padding: '6px 10px', textAlign: 'right', color: '#9aa0a6', fontWeight: 500, whiteSpace: 'nowrap' }
+  const nameStyle: React.CSSProperties = {
+    position: 'sticky',
+    left: 0,
+    zIndex: 1,
+    backgroundColor: '#1e1e1e',
+    padding: '6px 10px',
+    textAlign: 'left',
+    whiteSpace: 'nowrap',
+    minWidth: '150px',
+    borderRight: '1px solid #3c4043',
+  }
+  const cellStyle: React.CSSProperties = { padding: '6px 10px', textAlign: 'right', whiteSpace: 'nowrap', verticalAlign: 'top' }
+
+  const amountCell = (amount: number, amountPrimary: number, currency: string, kind: string) => {
+    const color = amount < 0 && kind !== 'card' ? NEGATIVE_COLOR : '#e8eaed'
+    return (
+      <>
+        <div data-testid="balance-amount" style={{ color }}>
+          {formatCurrency(amount, currency, currency === code ? decimalPlaces : 2)}
+        </div>
+        {currency !== code && (
+          <div data-testid="balance-primary" style={{ color: '#9aa0a6', fontSize: '11px' }}>
+            {primary(amountPrimary)}
+          </div>
+        )}
+      </>
+    )
+  }
+
+  const totals = result.months.map((_, i) => balances.rows.reduce((sum, r) => sum + r.endOfMonthPrimary[i], 0))
+  const startTotal = balances.rows.reduce((sum, r) => sum + r.startPrimary, 0)
+  const mismatched = result.months.filter((_, i) => Math.abs(balances.check[i] ?? 0) >= 0.005)
+
+  return (
+    <section aria-label="Balance by account" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+      <div style={{ ...mutedStyle, fontWeight: 500 }}>Balance by account (end of month)</div>
+      <div data-testid="account-balances-scroll" style={{ overflowX: 'auto', border: '1px solid #3c4043', borderRadius: '6px' }}>
+        <table style={{ borderCollapse: 'collapse', fontSize: '13px', fontFamily, width: '100%' }}>
+          <thead>
+            <tr style={{ borderBottom: '1px solid #3c4043' }}>
+              <th scope="col" style={{ ...nameStyle, color: '#9aa0a6', fontWeight: 500 }}>
+                Account
+              </th>
+              <th scope="col" style={headStyle}>
+                Today
+              </th>
+              {result.months.map((m) => (
+                <th key={m} scope="col" data-testid="account-balances-column" style={headStyle}>
+                  {monthLabel(m)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {balances.rows.map((r) => (
+              <tr key={r.id} data-testid={`account-balance-${r.id}`} style={{ borderBottom: '1px solid #2a2a2a' }}>
+                <th scope="row" style={{ ...nameStyle, color: '#e8eaed', fontWeight: 400 }}>
+                  {r.name}
+                  {r.kind === 'card' && (
+                    <span
+                      data-testid="account-card-tag"
+                      style={{ marginLeft: '6px', padding: '0 6px', border: '1px solid #3c4043', borderRadius: '8px', color: '#9aa0a6', fontSize: '11px' }}
+                    >
+                      card
+                    </span>
+                  )}
+                </th>
+                <td style={cellStyle}>{amountCell(r.start, r.startPrimary, r.currency, r.kind)}</td>
+                {result.months.map((m, i) => (
+                  <td key={m} style={cellStyle}>
+                    {amountCell(r.endOfMonth[i], r.endOfMonthPrimary[i], r.currency, r.kind)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr data-testid="account-balances-total" style={{ borderTop: '1px solid #3c4043', fontWeight: 500 }}>
+              <th scope="row" style={{ ...nameStyle, color: '#e8eaed', fontWeight: 500 }}>
+                Total
+              </th>
+              <td style={{ ...cellStyle, color: '#e8eaed' }}>{primary(startTotal)}</td>
+              {totals.map((t, i) => (
+                <td key={result.months[i]} style={{ ...cellStyle, color: '#e8eaed' }}>
+                  {primary(t)}
+                </td>
+              ))}
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      {mismatched.length === 0 ? (
+        <div data-testid="account-balances-match" style={{ ...mutedStyle, fontSize: '12px' }}>
+          Matches the projected balance
+        </div>
+      ) : (
+        <div>
+          <WarningChip
+            label={`Does not match the projected balance in ${mismatched.map(monthLabel).join(', ')}`}
+            testId="account-balances-mismatch"
+          />
+        </div>
+      )}
+      {balances.transfers.length > 0 && (
+        <div style={{ fontSize: '13px', color: '#e8eaed' }}>
+          <button
+            type="button"
+            aria-expanded={showTransfers}
+            onClick={() => setShowTransfers((v) => !v)}
+            style={{ ...buttonStyle, border: 'none', padding: '2px 0', color: '#9aa0a6' }}
+          >
+            {showTransfers ? '▾' : '▸'} Projected transfers ({balances.transfers.length})
+          </button>
+          {showTransfers && (
+            <ul data-testid="account-transfers" style={{ margin: '4px 0 0', paddingLeft: '18px' }}>
+              {balances.transfers.map((t, i) => (
+                <li key={`${t.date}-${t.fromId}-${t.toId}-${i}`}>
+                  {t.date} · {nameOf(t.fromId)} → {nameOf(t.toId)} · {primary(t.amountPrimary)}{' '}
+                  <span style={{ color: '#9aa0a6' }}>({REASON_LABELS[t.reason]})</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
 function DebtsSection({ result }: { result: ProjectionResult }) {
   if (result.debts.length === 0) return null
   const { code, decimalPlaces } = result.currency
@@ -622,6 +767,7 @@ export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowP
             <div style={mutedStyle}>Reference monthly income from history: {fmt(result.incomeReference)}</div>
           )}
 
+          <AccountBalancesSection result={result} />
           <DebtsSection result={result} />
           <AccountNeedsSection result={result} />
           <WarningsSection result={result} />

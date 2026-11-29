@@ -10,6 +10,7 @@ export const CONFIG: CashflowConfig = {
   debtLinks: [],
   fxOverrides: {},
   rangeMode: 'mid',
+  accounts: { incomeAccountId: '1', operatingAccountIds: ['1'], defaultAccountId: '1', cards: [] },
 }
 
 /** Three columns: the current month (partial) and two full months. */
@@ -86,6 +87,35 @@ export const RESULT: ProjectionResult = {
   ],
   incomeReference: null,
   categoryStats: [],
+  accountBalances: {
+    rows: [
+      {
+        id: '1', name: 'Checking', currency: 'EUR', kind: 'asset',
+        start: 1000, startPrimary: 1000, endOfMonth: [900, 1500, -200], endOfMonthPrimary: [900, 1500, -200],
+        minPrimary: -200, minDate: '2027-01-20',
+      },
+      {
+        id: '2', name: 'Dollar savings', currency: 'USD', kind: 'asset',
+        start: 500, startPrimary: 460, endOfMonth: [500, 500, 500], endOfMonthPrimary: [460, 460, 460],
+        minPrimary: 460, minDate: null,
+      },
+      {
+        id: '3', name: 'Visa', currency: 'EUR', kind: 'card',
+        start: -300, startPrimary: -300, endOfMonth: [-400, 0, -100], endOfMonthPrimary: [-400, 0, -100],
+        minPrimary: -400, minDate: '2026-11-25',
+      },
+      {
+        id: 'unassigned', name: 'Unassigned', currency: 'EUR', kind: 'unassigned',
+        start: 0, startPrimary: 0, endOfMonth: [10, 10, 10], endOfMonthPrimary: [10, 10, 10],
+        minPrimary: 0, minDate: null,
+      },
+    ],
+    transfers: [
+      { date: '2026-12-05', fromId: '1', toId: '3', amountPrimary: 400, reason: 'cardPayment' },
+      { date: '2027-01-20', fromId: '2', toId: '1', amountPrimary: 200, reason: 'autoTopUp' },
+    ],
+    check: [0, 0, 0],
+  },
   warnings: [
     { code: 'negativeBalance', month: '2027-01', amount: -1250, message: 'Balance goes negative in Jan 27' },
     { code: 'noHistory', message: 'No history available' },
