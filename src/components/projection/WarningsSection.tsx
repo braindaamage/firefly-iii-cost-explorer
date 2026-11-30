@@ -1,7 +1,14 @@
 import { useState } from 'react'
-import type { ProjectionResult } from 'firefly-cashflow-engine'
+import type { ActiveReminder, ProjectionResult } from 'firefly-cashflow-engine'
 import { monthLabel } from '../../lib/projection-rows'
-import { cashShortfallRuns, toCheckWarnings, totalBelowZeroRuns } from '../../lib/projection-warnings'
+import {
+  cashShortfallRuns,
+  hasUrgentReminder,
+  isUrgentReminder,
+  reminderWhen,
+  toCheckWarnings,
+  totalBelowZeroRuns,
+} from '../../lib/projection-warnings'
 import type { NegativeRun } from '../../lib/projection-warnings'
 
 const fontFamily = "'Roboto', sans-serif"
@@ -48,14 +55,55 @@ function RunRows({ runs, testId, fmt, withAccounts }: { runs: NegativeRun[]; tes
   )
 }
 
+function RemindersGroup({ reminders, fmt }: { reminders: ActiveReminder[]; fmt: (n: number) => string }) {
+  return (
+    <div data-testid="projection-warnings-reminders">
+      <GroupHeader color={reminders.some((r) => r.overdue) ? RED : AMBER} title="Reminders" />
+      {reminders.map((r) => (
+        <div
+          key={`${r.scopeId}/${r.reminderId}/${r.itemId ?? ''}`}
+          data-testid="projection-reminder"
+          style={{ ...rowStyle, gridTemplateColumns: 'minmax(80px, 100px) minmax(90px, 120px) 1fr auto' }}
+        >
+          <span style={{ color: '#e8eaed', fontVariantNumeric: 'tabular-nums' }}>{r.dueDate}</span>
+          <span
+            data-testid="projection-reminder-when"
+            style={{ color: r.overdue ? RED : isUrgentReminder(r) ? AMBER : GRAY }}
+          >
+            {reminderWhen(r)}
+          </span>
+          <span style={{ color: '#e8eaed' }}>
+            {r.text}
+            {r.itemId && (
+              <span style={{ color: GRAY }}>
+                {' · '}
+                {r.itemDescription ?? r.itemId}
+                {r.amount !== undefined && ` (${fmt(r.amount)})`}
+              </span>
+            )}
+          </span>
+          <span data-testid="projection-reminder-scope" style={{ color: GRAY }}>
+            {r.scopeName}
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function WarningsSection({ result, fmt }: { result: ProjectionResult; fmt: (n: number) => string }) {
   const [open, setOpen] = useState(false)
   const cash = cashShortfallRuns(result)
   const total = totalBelowZeroRuns(result)
   const check = toCheckWarnings(result.warnings)
-  if (cash.length + total.length + check.length === 0) return null
+  const reminders = result.reminders
+  const urgent = hasUrgentReminder(reminders)
+  // Urgent reminders are always visible; the rest fold with the other warnings.
+  const folded = cash.length + total.length + check.length + (urgent ? 0 : reminders.length)
+  if (folded + (urgent ? reminders.length : 0) === 0) return null
 
   const summary = [
+    !urgent && reminders.length > 0 && `${reminders.length} reminder${reminders.length === 1 ? '' : 's'}`,
     cash.length > 0 && `${cash.length} cash shortfall${cash.length === 1 ? '' : 's'}`,
     total.length > 0 && `${total.length} below zero`,
     check.length > 0 && `${check.length} to check`,
@@ -65,17 +113,21 @@ export function WarningsSection({ result, fmt }: { result: ProjectionResult; fmt
 
   return (
     <section aria-label="Warnings" style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontFamily }}>
-      <button
-        type="button"
-        data-testid="projection-warnings-toggle"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', color: AMBER, fontSize: '13px', fontWeight: 500, fontFamily }}
-      >
-        {open ? '▾' : '▸'} Warnings: {summary}
-      </button>
-      {open && (
+      {urgent && <RemindersGroup reminders={reminders} fmt={fmt} />}
+      {folded > 0 && (
+        <button
+          type="button"
+          data-testid="projection-warnings-toggle"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+          style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', color: AMBER, fontSize: '13px', fontWeight: 500, fontFamily }}
+        >
+          {open ? '▾' : '▸'} Warnings: {summary}
+        </button>
+      )}
+      {open && folded > 0 && (
         <div data-testid="projection-warnings-body" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          {!urgent && reminders.length > 0 && <RemindersGroup reminders={reminders} fmt={fmt} />}
           {cash.length > 0 && (
             <div data-testid="projection-warnings-cash">
               <GroupHeader color={RED} title="Cash shortfall (debit money runs out before the salary)" />

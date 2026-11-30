@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { CashflowProjectionCard } from '../CashflowProjectionCard'
 import type { UseProjectionResult } from '../../../hooks/useProjection'
 import { CONFIG, RESULT, RESULT_WITH_OTHER } from './fixtures'
+import type { ActiveReminder } from 'firefly-cashflow-engine'
 
 vi.mock('../../../hooks/useBreakpoint', () => ({ useBreakpoint: vi.fn(() => 'desktop') }))
 vi.mock('../../../api/categories', () => ({ fetchCategories: vi.fn(async () => [{ id: '1', name: 'Food' }]) }))
@@ -337,6 +338,103 @@ describe('CashflowProjectionCard', () => {
       expect(check).toHaveTextContent('Dec 26')
       expect(check).toHaveTextContent('invalid date')
       expect(check.textContent).not.toContain('derived')
+    })
+  })
+
+  describe('notes block', () => {
+    it('is hidden without notes', () => {
+      renderCard(makeProjection())
+      expect(screen.queryByTestId('projection-notes')).not.toBeInTheDocument()
+    })
+
+    it('shows each note with its scope name in bold and keeps line breaks', () => {
+      const notes = [
+        { scopeId: 'base', scopeName: 'Base', text: 'Esperar reembolso\nrevisar en enero' },
+        { scopeId: 'alpha', scopeName: 'Alpha', text: 'Hipotesis de alquiler' },
+      ]
+      renderCard(makeProjection({ result: { ...RESULT, notes } }))
+      const block = screen.getByTestId('projection-notes')
+      expect(block).toHaveTextContent('Notes')
+      const rows = within(block).getAllByTestId('projection-note')
+      expect(rows).toHaveLength(2)
+      expect(rows[0].querySelector('strong')).toHaveTextContent('Base')
+      expect(rows[0]).toHaveTextContent('Esperar reembolso')
+      expect(rows[0].textContent).toContain('Esperar reembolso\nrevisar en enero')
+      expect(rows[0]).toHaveStyle({ whiteSpace: 'pre-wrap' })
+      expect(rows[1].querySelector('strong')).toHaveTextContent('Alpha')
+    })
+  })
+
+  describe('reminders group', () => {
+    const rem = (over: Partial<ActiveReminder>): ActiveReminder => ({
+      scopeId: 'base',
+      scopeName: 'Base',
+      reminderId: 'r1',
+      text: 'Pagar IVA',
+      dueDate: '2026-12-01',
+      daysLeft: 10,
+      overdue: false,
+      ...over,
+    })
+    const withReminders = (reminders: ActiveReminder[], over: Record<string, unknown> = {}) =>
+      makeProjection({ result: { ...RESULT, warnings: [], cashBeforeIncome: { value: [1, 2, 3], date: [null, null, null] }, minBeforeIncome: { ...RESULT.minBeforeIncome, value: [1, 2, 3] }, reminders, ...over } as typeof RESULT })
+
+    it('is visible without unfolding when one is overdue or due within 3 days, in the given order, with scope of origin', () => {
+      renderCard(
+        withReminders([
+          rem({ reminderId: 'late', text: 'Pago tarde', dueDate: '2026-11-27', daysLeft: -2, overdue: true, itemId: 'p1', itemDescription: 'Cuota M100', amount: 250 }),
+          rem({ reminderId: 'soon', text: 'Revisar', dueDate: '2026-12-02', daysLeft: 3, scopeId: 'alpha', scopeName: 'Alpha' }),
+          rem({ reminderId: 'later', text: 'Lejano', dueDate: '2026-12-20', daysLeft: 20 }),
+        ]),
+      )
+      const group = screen.getByTestId('projection-warnings-reminders')
+      expect(screen.queryByTestId('projection-warnings-toggle')).not.toBeInTheDocument()
+      const rows = within(group).getAllByTestId('projection-reminder')
+      expect(rows.map((r) => within(r).getByTestId('projection-reminder-when').textContent)).toEqual([
+        'overdue 2 days',
+        'in 3 days',
+        'in 20 days',
+      ])
+      expect(rows[0]).toHaveTextContent('2026-11-27')
+      expect(rows[0]).toHaveTextContent('Pago tarde')
+      expect(rows[0]).toHaveTextContent('Cuota M100')
+      expect(rows[0]).toHaveTextContent('250.00')
+      expect(within(rows[0]).getByTestId('projection-reminder-scope')).toHaveTextContent('Base')
+      expect(within(rows[1]).getByTestId('projection-reminder-scope')).toHaveTextContent('Alpha')
+      expect(rows[1]).not.toHaveTextContent('250.00')
+    })
+
+    it('is the first group inside the folded body when none is urgent', async () => {
+      renderCard(withReminders([rem({ daysLeft: 4 })], { warnings: [{ code: 'noHistory', message: 'No history available' }] }))
+      expect(screen.queryByTestId('projection-warnings-reminders')).not.toBeInTheDocument()
+      const toggle = screen.getByTestId('projection-warnings-toggle')
+      expect(toggle).toHaveTextContent('Warnings: 1 reminder · 1 to check')
+      await userEvent.click(toggle)
+      const body = screen.getByTestId('projection-warnings-body')
+      expect(body.firstElementChild).toBe(within(body).getByTestId('projection-warnings-reminders'))
+      expect(within(body).getByTestId('projection-reminder-when')).toHaveTextContent('in 4 days')
+    })
+
+    it('says "today" and singular days', () => {
+      renderCard(withReminders([rem({ daysLeft: 0 }), rem({ reminderId: 'b', daysLeft: -1, overdue: true })]))
+      const whens = screen.getAllByTestId('projection-reminder-when').map((e) => e.textContent)
+      expect(whens).toEqual(['today', 'overdue 1 day'])
+    })
+
+    it('puts reminderItemMissing in the general warnings list', async () => {
+      renderCard(
+        withReminders([], {
+          warnings: [{ code: 'reminderItemMissing', itemId: 'gone', message: 'Reminder r9 points to missing item gone' }],
+        }),
+      )
+      expect(screen.getByTestId('projection-warnings-toggle')).toHaveTextContent('1 to check')
+      await userEvent.click(screen.getByTestId('projection-warnings-toggle'))
+      expect(screen.getByTestId('projection-warning-reminderItemMissing')).toHaveTextContent('missing item gone')
+    })
+
+    it('renders nothing when there are no reminders and no warnings', () => {
+      renderCard(withReminders([]))
+      expect(screen.queryByRole('region', { name: 'Warnings' })).not.toBeInTheDocument()
     })
   })
 

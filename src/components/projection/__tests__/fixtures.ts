@@ -90,6 +90,8 @@ export const RESULT: ProjectionResult = {
     { accountId: '7', accountName: 'BBVA Negocios', month: '2026-10', amount: 99, earliestDate: '2026-10-05' },
   ],
   incomeReference: null,
+  notes: [],
+  reminders: [],
   categoryStats: [],
   accountBalances: {
     rows: [

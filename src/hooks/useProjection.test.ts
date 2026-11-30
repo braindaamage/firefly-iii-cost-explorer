@@ -25,11 +25,13 @@ vi.mock('firefly-cashflow-engine', () => ({
   readScenarioIndex: vi.fn(),
   scenarioDiff: vi.fn(),
   computeProjection: vi.fn(),
+  resolveAnnotationsChain: vi.fn(),
 }))
 
 const BASE_URL = 'https://firefly.example.com'
 const TODAY = new Date(2026, 10, 29)
 const DATA = { itemsDoc: { items: [{ id: 'x' }] } }
+const ANNOTATIONS = [{ scopeId: 'base', scopeName: 'Base', note: 'hola', reminders: [] }]
 
 function makeWrapper() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
@@ -49,6 +51,7 @@ describe('useProjection', () => {
     vi.mocked(e.readConfig).mockResolvedValue(CONFIG)
     vi.mocked(e.loadProjectionData).mockResolvedValue(DATA as never)
     vi.mocked(e.computeProjection).mockReturnValue(RESULT)
+    vi.mocked(e.resolveAnnotationsChain).mockResolvedValue(ANNOTATIONS as never)
   })
 
   it('starts loading and ends ok with the computed projection', async () => {
@@ -63,6 +66,24 @@ describe('useProjection', () => {
     expect(e.computeProjection).toHaveBeenCalledWith(
       expect.objectContaining({ today: '2026-11-29', horizonMonths: 12, rangeMode: 'mid', items: DATA.itemsDoc.items }),
     )
+  })
+
+  it('loads the annotations chain of the scenario and passes it to computeProjection', async () => {
+    const e = await engine()
+    const { result } = renderHook(() => useProjection(BASE_URL, 'tok', TODAY), { wrapper: makeWrapper() })
+    await waitFor(() => expect(result.current.status).toBe('ok'))
+    expect(e.resolveAnnotationsChain).toHaveBeenCalledWith({ fake: 'client' }, 'base')
+    expect(e.computeProjection).toHaveBeenLastCalledWith(expect.objectContaining({ annotations: ANNOTATIONS }))
+  })
+
+  it('computes without annotations when loading them fails', async () => {
+    const e = await engine()
+    vi.mocked(e.resolveAnnotationsChain).mockRejectedValue(new Error('annotations down'))
+    const { result } = renderHook(() => useProjection(BASE_URL, 'tok', TODAY), { wrapper: makeWrapper() })
+    await waitFor(() => expect(result.current.status).toBe('ok'))
+    expect(result.current.result).toBe(RESULT)
+    expect(e.computeProjection).toHaveBeenCalled()
+    expect(vi.mocked(e.computeProjection).mock.calls.every(([arg]) => !('annotations' in arg))).toBe(true)
   })
 
   it('is disabled without baseUrl or token', async () => {
@@ -176,6 +197,15 @@ describe('useProjection', () => {
       expect(result.current.scenario).toBe('alpha')
       expect(e.loadProjectionData).toHaveBeenCalledTimes(1)
       expect(e.loadProjectionData).toHaveBeenCalledWith(expect.objectContaining({ scenario: 'alpha' }))
+    })
+
+    it('loads the annotations chain of the selected scenario', async () => {
+      const e = await engine()
+      window.localStorage.setItem(SCENARIO_STORAGE_KEY, 'alpha')
+      const { result } = renderHook(() => useProjection(BASE_URL, 'tok', TODAY), { wrapper: makeWrapper() })
+      await waitFor(() => expect(result.current.status).toBe('ok'))
+      expect(e.resolveAnnotationsChain).toHaveBeenCalledWith({ fake: 'client' }, 'alpha')
+      expect(e.resolveAnnotationsChain).not.toHaveBeenCalledWith(expect.anything(), 'base')
     })
 
     it('falls back to Base when the stored scenario no longer exists, without requesting it', async () => {

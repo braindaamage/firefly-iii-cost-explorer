@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from 'react'
-import type { Cell, CashflowConfig, ProjectionResult, RangeMode } from 'firefly-cashflow-engine'
+import type { Cell, CashflowConfig, ProjectionResult, RangeMode, ScopeNote } from 'firefly-cashflow-engine'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import type { UseProjectionResult } from '../../hooks/useProjection'
 import { formatCurrency } from '../../lib/format-currency'
@@ -702,6 +702,33 @@ function AccountNeedsSection({ result }: { result: ProjectionResult }) {
 
 // ─── Card ─────────────────────────────────────────────────────────────────────
 
+/** Notes of the scenario chain (most general first), read-only: they are edited through the MCP. */
+function NotesBlock({ notes }: { notes: ScopeNote[] }) {
+  if (notes.length === 0) return null
+  return (
+    <section
+      aria-label="Notes"
+      data-testid="projection-notes"
+      style={{
+        ...mutedStyle,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '4px',
+        borderLeft: '3px solid #8ab4f8',
+        backgroundColor: 'rgba(138, 180, 248, 0.08)',
+        padding: '6px 10px',
+      }}
+    >
+      <span style={{ color: '#e8eaed', fontWeight: 500 }}>Notes</span>
+      {notes.map((n) => (
+        <div key={n.scopeId} data-testid="projection-note" style={{ whiteSpace: 'pre-wrap' }}>
+          <strong style={{ color: '#e8eaed' }}>{n.scopeName}</strong>: {n.text}
+        </div>
+      ))}
+    </section>
+  )
+}
+
 function MilestonesList({ result, fmt }: { result: ProjectionResult; fmt: (n: number) => string }) {
   const m = result.milestones as ProjectionResult['milestones'] | undefined
   if (!m) return null
@@ -927,6 +954,8 @@ export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowP
               {projection.scenarioInfo.changes} changes
             </div>
           )}
+
+          <NotesBlock notes={result.notes} />
 
           <MilestonesList result={result} fmt={fmt} />
 
