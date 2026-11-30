@@ -10,6 +10,7 @@ export const CONFIG: CashflowConfig = {
   debtLinks: [],
   fxOverrides: {},
   rangeMode: 'mid',
+  incomeGraceDays: 5,
   holidays: [],
   accounts: { incomeAccountId: '1', defaultAccountId: '1', cards: [] },
 }

@@ -174,6 +174,19 @@ export function ProjectionSettingsPanel({
           />
         </label>
         <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          <span style={labelStyle}>Income grace days (0-31)</span>
+          <input
+            type="number"
+            min={0}
+            max={31}
+            aria-label="Income grace days"
+            title="Days an overdue, unreceived occurrence of a repeating income still counts as pending (0 = none)"
+            value={draft.incomeGraceDays}
+            onChange={(e) => patch({ incomeGraceDays: Number(e.target.value) })}
+            style={{ ...inputStyle, width: '80px' }}
+          />
+        </label>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
           <span style={labelStyle}>Default range mode</span>
           <select
             aria-label="Default range mode"
