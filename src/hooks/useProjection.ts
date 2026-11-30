@@ -8,6 +8,7 @@ import {
   loadProjectionData,
   readConfig,
   readScenarioIndex,
+  resolveAnnotationsChain,
   scenarioDiff,
   writeConfig,
 } from 'firefly-cashflow-engine'
@@ -118,6 +119,17 @@ export function useProjection(baseUrl: string, token: string, today: Date): UseP
     enabled: enabled && config !== null && indexSettled,
   })
 
+  // Notes and reminders of the scenario chain. Optional: if loading fails the projection is computed without them.
+  const annotationsQuery = useQuery({
+    queryKey: ['cashflow', 'annotations', baseUrl, scenario],
+    queryFn: () => resolveAnnotationsChain(makeClient(baseUrl, token), scenario),
+    staleTime: STALE_MS,
+    retry: false,
+    enabled: enabled && config !== null && indexSettled,
+  })
+  const annotationsSettled = annotationsQuery.isSuccess || annotationsQuery.isError
+  const annotations = annotationsQuery.data
+
   // The combined rev changes when any document in the scenario chain changes.
   const itemsRev = dataQuery.data?.itemsDoc.rev
   const diffQuery = useQuery({
@@ -148,7 +160,7 @@ export function useProjection(baseUrl: string, token: string, today: Date): UseP
   const data = dataQuery.data ?? null
 
   const computed = useMemo(() => {
-    if (!data || !config) return { result: null, error: null }
+    if (!data || !config || !annotationsSettled) return { result: null, error: null }
     try {
       return {
         result: computeProjection({
@@ -158,13 +170,14 @@ export function useProjection(baseUrl: string, token: string, today: Date): UseP
           items: data.itemsDoc.items,
           horizonMonths,
           rangeMode,
+          ...(annotations ? { annotations } : {}),
         }),
         error: null,
       }
     } catch (err) {
       return { result: null, error: err instanceof Error ? err : new Error(String(err)) }
     }
-  }, [data, config, todayStr, horizonMonths, rangeMode])
+  }, [data, config, todayStr, horizonMonths, rangeMode, annotations, annotationsSettled])
 
   const queryError = (configQuery.error ?? dataQuery.error) as Error | null
   const error = queryError ?? computed.error
@@ -193,7 +206,8 @@ export function useProjection(baseUrl: string, token: string, today: Date): UseP
     void configQuery.refetch()
     void indexQuery.refetch()
     void dataQuery.refetch()
-  }, [configQuery, indexQuery, dataQuery])
+    void annotationsQuery.refetch()
+  }, [configQuery, indexQuery, dataQuery, annotationsQuery])
 
   return {
     status,
@@ -204,7 +218,7 @@ export function useProjection(baseUrl: string, token: string, today: Date): UseP
     configReady: configQuery.isSuccess,
     configError: (configQuery.error as Error | null) ?? null,
     refetchConfig,
-    isFetching: configQuery.isFetching || dataQuery.isFetching || indexQuery.isFetching,
+    isFetching: configQuery.isFetching || dataQuery.isFetching || indexQuery.isFetching || annotationsQuery.isFetching,
     horizonMonths,
     setHorizonMonths: setHorizonOverride,
     rangeMode,

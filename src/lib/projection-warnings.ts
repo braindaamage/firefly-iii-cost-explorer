@@ -1,4 +1,4 @@
-import type { ProjectionResult, Warning } from 'firefly-cashflow-engine'
+import type { ActiveReminder, ProjectionResult, Warning } from 'firefly-cashflow-engine'
 
 export const CASH_CODES = ['shortCashBeforeIncome', 'insufficientFunds']
 export const TOTAL_CODES = ['shortBeforeIncome', 'negativeBalance', 'negativeBalanceAtMax']
@@ -90,4 +90,24 @@ export function toCheckWarnings(warnings: Warning[]): Warning[] {
     out.push(w)
   }
   return out
+}
+
+/** Reminders due within this many days (or overdue) are shown without folding. */
+export const URGENT_REMINDER_DAYS = 3
+
+export function isUrgentReminder(r: ActiveReminder): boolean {
+  return r.overdue || r.daysLeft <= URGENT_REMINDER_DAYS
+}
+
+/** True when at least one reminder is overdue or due within `URGENT_REMINDER_DAYS` days. */
+export function hasUrgentReminder(reminders: ActiveReminder[]): boolean {
+  return reminders.some(isUrgentReminder)
+}
+
+/** Relative due date: "overdue 2 days", "today", "in 5 days". */
+export function reminderWhen(r: ActiveReminder): string {
+  const plural = (n: number) => `${n} day${n === 1 ? '' : 's'}`
+  if (r.overdue) return `overdue ${plural(Math.abs(r.daysLeft))}`
+  if (r.daysLeft === 0) return 'today'
+  return `in ${plural(r.daysLeft)}`
 }
