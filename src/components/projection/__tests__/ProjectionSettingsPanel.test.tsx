@@ -64,6 +64,19 @@ describe('ProjectionSettingsPanel', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+  it('shows income grace days and patches it', async () => {
+    const user = userEvent.setup()
+    const { onSave } = setup()
+    await screen.findAllByLabelText('Food')
+    const grace = screen.getByLabelText('Income grace days')
+    expect(grace).toHaveValue(5)
+    await user.clear(grace)
+    await user.type(grace, '8')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    expect(onSave).toHaveBeenCalledWith({ ...CONFIG, incomeGraceDays: 8 })
+  })
+
   it('keeps fields it does not edit when saving', async () => {
     const user = userEvent.setup()
     const read = { ...CONFIG, fxOverrides: { USD: 0.9 }, excludedAccountIds: ['3', '4'], extra: 'keep' } as typeof CONFIG
