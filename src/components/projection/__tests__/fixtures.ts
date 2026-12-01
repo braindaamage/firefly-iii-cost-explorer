@@ -215,3 +215,35 @@ export const RESULT_WITH_OTHER: ProjectionResult = {
     ],
   },
 }
+
+/** RESULT whose variable section has a budget group (`Clothing`, with 18.05 of rollover) with two member categories, next to the plain `Food` row. */
+export function resultWithBudget(rollover: number | null = 18.05): ProjectionResult {
+  const member = (id: string, actual: number) => ({
+    id: `budget:7:${id}`,
+    label: id,
+    values: [0, 0, 0],
+    cells: [null, null, null],
+    plan: 0,
+    actual,
+  })
+  return {
+    ...RESULT,
+    variable: {
+      ...RESULT.variable,
+      rows: [
+        ...RESULT.variable.rows.slice(0, 1),
+        {
+          id: 'budget:7',
+          label: 'Clothing',
+          kind: 'budgetGroup',
+          budget: { id: '7', name: 'Clothing', autoType: 'reset', rollover },
+          values: [30, 200, 200],
+          cells: [null, null, null],
+          plan: 218.05,
+          actual: 188.05,
+          children: [member('Shirts', 120.5), member('Shoes', 67.55)],
+        },
+      ],
+    },
+  }
+}

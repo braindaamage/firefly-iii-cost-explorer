@@ -6,6 +6,7 @@ import {
   hasUrgentReminder,
   isUrgentReminder,
   reminderWhen,
+  warningMessage,
   toCheckWarnings,
   totalBelowZeroRuns,
 } from '../../lib/projection-warnings'
@@ -145,13 +146,13 @@ export function WarningsSection({ result, fmt }: { result: ProjectionResult; fmt
               <GroupHeader color={GRAY} title="To check" />
               {check.map((w) => (
                 <div
-                  key={w.message}
+                  key={warningMessage(w)}
                   data-testid={`projection-warning-${w.code}`}
                   title={[w.code, w.month, w.itemId].filter(Boolean).join(' · ')}
                   style={{ ...rowStyle, gridTemplateColumns: 'minmax(70px, 110px) 1fr' }}
                 >
                   <span style={{ color: GRAY }}>{w.month ? monthLabel(w.month) : ''}</span>
-                  <span style={{ color: '#e8eaed' }}>{w.message}</span>
+                  <span style={{ color: '#e8eaed' }}>{warningMessage(w)}</span>
                 </div>
               ))}
             </div>
