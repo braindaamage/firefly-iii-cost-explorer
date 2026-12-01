@@ -1,4 +1,5 @@
 import type { ActiveReminder, ProjectionResult, Warning } from 'firefly-cashflow-engine'
+import { monthLabel } from './projection-rows'
 
 export const CASH_CODES = ['shortCashBeforeIncome', 'insufficientFunds']
 export const TOTAL_CODES = ['shortBeforeIncome', 'negativeBalance', 'negativeBalanceAtMax']
@@ -80,13 +81,45 @@ export function totalBelowZeroRuns(result: ProjectionResult): NegativeRun[] {
   return buildRuns(result, result.minBeforeIncome.value, TOTAL_CODES, () => [])
 }
 
+/** Text of a warning: the budget warnings (engine 0.19.0) in Spanish, any other keeps the engine's message. */
+export function warningMessage(w: Warning): string {
+  const b = w.budget ?? '?'
+  const c = w.category ?? '?'
+  const item = w.itemId ? ` ${w.itemId}` : ''
+  switch (w.code) {
+    case 'budgetWithoutLimit':
+      return `El presupuesto ${b} no tiene límite ni auto-presupuesto mensual${w.month ? ` en ${monthLabel(w.month)}` : ''}: su plan es 0`
+    case 'budgetPeriodUnsupported':
+      return `El presupuesto ${b} tiene un auto-presupuesto que no es mensual: solo se admite el mensual, se trata como si no lo tuviera`
+    case 'memberWithoutBudget':
+      return `${w.count ?? '?'} movimiento(s) de ${c} este mes no tienen presupuesto: se cuentan en ${b}`
+    case 'memberOtherBudget':
+      return `${w.count ?? '?'} movimiento(s) de ${c} este mes llevan el presupuesto ${b}: se cuentan allí`
+    case 'memberOverrideIgnored':
+      return `El ajuste${item} sobre la categoría ${c} se ignora porque pertenece al presupuesto ${b}: sobrescribe el presupuesto`
+    case 'memberAmbiguous':
+      return `${c}: ${w.count ?? '?'} de ${w.total ?? '?'} movimientos con ${b}; no se agrupa`
+    case 'memberByVotesOnly':
+      return `${c} entró en el grupo ${b} solo por sus movimientos, sin regla set_budget ni entrada en budgetGroups que lo respalde: ya no se proyecta por separado`
+    case 'inactiveBudget':
+      return `${w.count ?? '?'} movimiento(s) de ${c} este mes llevan el presupuesto ${b}, que no es un presupuesto activo de Firefly (inactivo o borrado): se cuentan en su grupo o en la categoría`
+    case 'budgetsUnavailable':
+      return 'No se pudieron cargar los presupuestos, sus límites o las reglas de Firefly: el gasto variable se proyecta solo por categoría'
+    case 'unknownBudget':
+      return `El ajuste${item} nombra el presupuesto ${b}, que no es un presupuesto activo de Firefly: se ignora`
+    default:
+      return w.message
+  }
+}
+
 /** Warnings not covered by the two derived groups, deduped by message. */
 export function toCheckWarnings(warnings: Warning[]): Warning[] {
   const seen = new Set<string>()
   const out: Warning[] = []
   for (const w of warnings) {
-    if (DERIVED_CODES.has(w.code) || seen.has(w.message)) continue
-    seen.add(w.message)
+    const text = warningMessage(w)
+    if (DERIVED_CODES.has(w.code) || seen.has(text)) continue
+    seen.add(text)
     out.push(w)
   }
   return out
