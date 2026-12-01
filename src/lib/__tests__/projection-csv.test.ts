@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { buildProjectionCSV, exportProjectionCSV } from '../projection-csv'
 import { downloadCSV } from '../csv-export'
 vi.mock('../csv-export', async (orig) => ({ ...(await orig<typeof import('../csv-export')>()), downloadCSV: vi.fn() }))
-import { RESULT } from '../../components/projection/__tests__/fixtures'
+import { RESULT, resultWithBudget } from '../../components/projection/__tests__/fixtures'
 
 describe('buildProjectionCSV', () => {
   it('writes groups, children of expanded groups, and totals', () => {
@@ -85,5 +85,13 @@ describe('exportProjectionCSV filename', () => {
     expect(lines.slice(i + 1, i + 3)).toEqual(['    ↳ Gifts,,75.00,,,', '    ↳ Uncategorized,,20.00,,,'])
     const collapsed = buildProjectionCSV(RESULT_WITH_OTHER, new Set(['payments']))
     expect(collapsed).not.toContain('↳ Gifts')
+  })
+
+  it('writes the group row and, when unfolded, its members indented', () => {
+    const folded = buildProjectionCSV(resultWithBudget(), new Set(['variable'])).split('\r\n')
+    expect(folded).toContain('  Clothing,218.05,188.05,30.00,200.00,200.00')
+    expect(folded.some((l) => l.includes('Shirts'))).toBe(false)
+    const open = buildProjectionCSV(resultWithBudget(), new Set(['variable', 'budget:variable:budget:7'])).split('\r\n')
+    expect(open).toContain('    ↳ Shirts,,120.50,0.00,0.00,0.00')
   })
 })

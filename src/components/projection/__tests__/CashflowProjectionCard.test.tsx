@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { CashflowProjectionCard } from '../CashflowProjectionCard'
 import type { UseProjectionResult } from '../../../hooks/useProjection'
-import { CONFIG, RESULT, RESULT_WITH_OTHER } from './fixtures'
+import { CONFIG, RESULT, RESULT_WITH_OTHER, resultWithBudget } from './fixtures'
 import type { ActiveReminder } from 'firefly-cashflow-engine'
 
 vi.mock('../../../hooks/useBreakpoint', () => ({ useBreakpoint: vi.fn(() => 'desktop') }))
@@ -1022,6 +1022,114 @@ describe('CashflowProjectionCard', () => {
       await userEvent.keyboard('{Escape}')
       fireEvent.transitionEnd(screen.getByTestId('drawer-panel'))
       expect(screen.queryByTestId('drawer-panel')).not.toBeInTheDocument()
+    })
+  })
+  describe('budget groups (engine 0.19.0)', () => {
+    const openVariable = async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Expand Variable spending' }))
+    }
+
+    it('draws the group folded by default, with its tag, plan, actual and pending in the group row', async () => {
+      renderCard(makeProjection({ result: resultWithBudget() }))
+      await openVariable()
+      const row = screen.getByTestId('projection-row-variable:budget:7')
+      expect(row).toHaveTextContent('Clothing')
+      expect(within(row).getByTestId('budget-group-tag')).toHaveTextContent('presupuesto')
+      const toggle = within(row).getByRole('button', { name: 'Expand Clothing' })
+      expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      const cells = within(row).getAllByRole('cell')
+      expect(cells[0]).toHaveTextContent(/218\.05/)
+      expect(cells[1]).toHaveTextContent(/188\.05/)
+      expect(cells[2]).toHaveTextContent(/30\.00/)
+      expect(screen.queryByTestId('projection-row-variable:budget:7:budget:7:Shirts')).not.toBeInTheDocument()
+      expect(screen.queryByText('↳ Shirts')).not.toBeInTheDocument()
+    })
+
+    it('unfolds the member rows with their actual, no plan and dashes where it does not apply', async () => {
+      renderCard(makeProjection({ result: resultWithBudget() }))
+      await openVariable()
+      await userEvent.click(screen.getByRole('button', { name: 'Expand Clothing' }))
+      expect(screen.getByRole('button', { name: 'Collapse Clothing' })).toHaveAttribute('aria-expanded', 'true')
+      const shirts = screen.getByText('↳ Shirts').closest('tr')!
+      const cells = within(shirts).getAllByRole('cell')
+      expect(cells[0]).toHaveTextContent('—')
+      expect(cells[1]).toHaveTextContent(/120\.50/)
+      expect(cells[2]).toHaveTextContent('–')
+      expect(within(screen.getByText('↳ Shoes').closest('tr')!).getAllByRole('cell')[1]).toHaveTextContent(/67\.55/)
+      await userEvent.click(screen.getByRole('button', { name: 'Collapse Clothing' }))
+      expect(screen.queryByText('↳ Shirts')).not.toBeInTheDocument()
+    })
+
+    it('shows the rollover note only when it is not 0', async () => {
+      const { unmount } = renderCard(makeProjection({ result: resultWithBudget(18.05) }))
+      await openVariable()
+      expect(screen.getByTestId('budget-group-rollover')).toHaveTextContent(/incluye .*18\.05.* de rollover/)
+      unmount()
+      renderCard(makeProjection({ result: resultWithBudget(0) }))
+      await openVariable()
+      expect(screen.queryByTestId('budget-group-rollover')).not.toBeInTheDocument()
+    })
+
+    it('draws groups without members and an override group without budgets loaded, with no toggle and no crash', async () => {
+      const base = resultWithBudget()
+      const bare = (id: string, label: string, budgetId: string, plan: number, actual: number | undefined, children?: never[]) => ({
+        id,
+        label,
+        kind: 'budgetGroup' as const,
+        budget: { id: budgetId, name: label, autoType: null, rollover: null },
+        values: [plan, plan, plan],
+        cells: [null, null, null],
+        plan,
+        ...(actual === undefined ? {} : { actual }),
+        ...(children ? { children } : {}),
+      })
+      const result = {
+        ...base,
+        variable: {
+          ...base.variable,
+          rows: [bare('budget:9', 'Viajes', '9', 0, 85), bare('budget:10', 'Ocio', '10', 40, 5, []), bare('budget-name:Cenas', 'Cenas', '', 60, undefined)],
+        },
+      } as typeof RESULT
+      renderCard(makeProjection({ result }))
+      await openVariable()
+      for (const name of ['Viajes', 'Ocio', 'Cenas']) {
+        const row = screen.getByText(name).closest('tr')!
+        expect(within(row).getByTestId('budget-group-tag')).toBeInTheDocument()
+        expect(within(row).queryByRole('button')).not.toBeInTheDocument()
+      }
+      expect(within(screen.getByTestId('projection-row-variable:budget:9')).getAllByRole('cell')[1]).toHaveTextContent(/85\.00/)
+      expect(within(screen.getByTestId('projection-row-variable:budget-name:Cenas')).getAllByRole('cell')[0]).toHaveTextContent(/60\.00/)
+      expect(screen.queryByText(/↳/)).not.toBeInTheDocument()
+    })
+
+    it('a section without groups looks as before (no tag, no toggle on plain rows)', async () => {
+      renderCard(makeProjection())
+      await openVariable()
+      expect(screen.queryByTestId('budget-group-tag')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Expand Food' })).not.toBeInTheDocument()
+      expect(screen.getByTestId('projection-row-variable:Food')).toBeInTheDocument()
+    })
+
+    it('shows the new budget warnings in Spanish under "To check"', async () => {
+      const result = {
+        ...RESULT,
+        warnings: [
+          { code: 'budgetWithoutLimit', month: '2026-12', budget: 'Clothing', message: 'en' },
+          { code: 'memberWithoutBudget', month: '2026-11', category: 'Shoes', budget: 'Clothing', count: 2, message: 'en2' },
+          { code: 'unknownBudget', itemId: 'ov-2', budget: 'Nada', message: 'en3' },
+          { code: 'memberAmbiguous', category: 'Ropa', budget: 'Compras', count: 1, total: 7, message: 'en4' },
+          { code: 'memberByVotesOnly', category: 'Shoes', budget: 'Clothing', message: 'en5' },
+          { code: 'inactiveBudget', month: '2026-11', category: 'Ocio', budget: 'Viejo', count: 3, message: 'en6' },
+        ],
+      } as typeof RESULT
+      renderCard(makeProjection({ result }))
+      await userEvent.click(screen.getByTestId('projection-warnings-toggle'))
+      expect(screen.getByTestId('projection-warning-budgetWithoutLimit')).toHaveTextContent('El presupuesto Clothing no tiene límite ni auto-presupuesto mensual en Dec 26: su plan es 0')
+      expect(screen.getByTestId('projection-warning-memberWithoutBudget')).toHaveTextContent('2 movimiento(s) de Shoes este mes no tienen presupuesto: se cuentan en Clothing')
+      expect(screen.getByTestId('projection-warning-unknownBudget')).toHaveTextContent('El ajuste ov-2 nombra el presupuesto Nada')
+      expect(screen.getByTestId('projection-warning-memberAmbiguous')).toHaveTextContent('Ropa: 1 de 7 movimientos con Compras; no se agrupa')
+      expect(screen.getByTestId('projection-warning-memberByVotesOnly')).toHaveTextContent('Shoes entró en el grupo Clothing solo por sus movimientos')
+      expect(screen.getByTestId('projection-warning-inactiveBudget')).toHaveTextContent('3 movimiento(s) de Ocio este mes llevan el presupuesto Viejo')
     })
   })
 })
