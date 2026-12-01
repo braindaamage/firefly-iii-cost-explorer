@@ -1,10 +1,10 @@
 import { format } from 'date-fns'
-import type { Cell, ProjectionResult, RowBreakdownCategory } from 'firefly-cashflow-engine'
+import type { Cell, ProjectionResult, Row, RowBreakdownCategory } from 'firefly-cashflow-engine'
 
 export type GroupKey = 'income' | 'variable' | 'bills' | 'payments'
 
 /** Rows that can be expanded: the four groups plus the Balance row (per-account breakdown). */
-export type ExpandKey = GroupKey | 'balance' | 'minBeforeIncome' | `other:${string}`
+export type ExpandKey = GroupKey | 'balance' | 'minBeforeIncome' | `other:${string}` | `budget:${string}`
 
 /** Engine rows whose Actual can be broken down by category into transactions. */
 export const OTHER_ROW_IDS = ['other-outflows', 'other-income']
@@ -18,12 +18,14 @@ export interface TableRow {
   plan?: number
   actual?: number
   cells?: (Cell | null)[]
-  kind: 'group' | 'child' | 'outflow' | 'net' | 'balance' | 'account' | 'cardDetail' | 'otherCategory' | 'minBeforeIncome' | 'cashBeforeIncome'
+  kind: 'group' | 'child' | 'outflow' | 'net' | 'balance' | 'account' | 'cardDetail' | 'otherCategory' | 'budgetMember' | 'minBeforeIncome' | 'cashBeforeIncome'
   groupKey?: GroupKey
   /** Balance row with an account breakdown: the key its expand toggle uses. */
   expandKey?: ExpandKey
   /** Other outflows / Other income category sub-rows: the category with its transactions. */
   category?: RowBreakdownCategory
+  /** Budget group rows (a child row with `kind: 'budgetGroup'` in the engine): the Firefly budget behind them. */
+  budget?: NonNullable<Row['budget']>
   /** Other category sub-rows: label of the row they break down. */
   parentLabel?: string
   /** Account rows: the engine row they come from. */
@@ -82,6 +84,7 @@ export function buildTableRows(result: ProjectionResult, expanded: ReadonlySet<E
     if (expanded.has(key)) {
       for (const r of section.rows) {
         const breakdown = OTHER_ROW_IDS.includes(r.id) && r.breakdown?.length ? r.breakdown : undefined
+        const members = r.kind === 'budgetGroup' && r.children?.length ? r.children : undefined
         rows.push({
           key: `${key}:${r.id}`,
           label: r.label,
@@ -91,8 +94,21 @@ export function buildTableRows(result: ProjectionResult, expanded: ReadonlySet<E
           cells: r.cells,
           kind: 'child',
           groupKey: key,
-          expandKey: breakdown ? `other:${key}:${r.id}` : undefined,
+          expandKey: breakdown ? `other:${key}:${r.id}` : members ? `budget:${key}:${r.id}` : undefined,
+          budget: r.kind === 'budgetGroup' ? r.budget : undefined,
         })
+        if (members && expanded.has(`budget:${key}:${r.id}`)) {
+          for (const c of members) {
+            rows.push({
+              key: `budget:${key}:${r.id}:${c.id}`,
+              label: `↳ ${c.label}`,
+              values: c.values,
+              actual: c.actual,
+              kind: 'budgetMember',
+              groupKey: key,
+            })
+          }
+        }
         if (breakdown && expanded.has(`other:${key}:${r.id}`)) {
           for (const c of breakdown) {
             rows.push({

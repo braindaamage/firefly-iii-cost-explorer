@@ -177,15 +177,20 @@ function isNegativeBalance(row: TableRow, value: number): boolean {
   return row.kind === 'account' && row.account?.kind !== 'card'
 }
 
+/** Indented, smaller sub-rows: card detail, categories of Other rows and member categories of a budget group. */
+function isDetailKind(row: TableRow): boolean {
+  return row.kind === 'cardDetail' || row.kind === 'otherCategory' || row.kind === 'budgetMember'
+}
+
 function valueCellStyle(row: TableRow, value: number, cell: Cell | null | undefined): React.CSSProperties {
   const style: React.CSSProperties = {
     padding: '6px 10px',
     textAlign: 'right',
     whiteSpace: 'nowrap',
     fontVariantNumeric: 'tabular-nums',
-    color: row.kind === 'cardDetail' || row.kind === 'otherCategory' ? '#9aa0a6' : row.kind === 'child' || row.kind === 'account' ? '#bdc1c6' : '#e8eaed',
-    fontWeight: row.kind === 'child' || row.kind === 'account' || row.kind === 'cardDetail' || row.kind === 'otherCategory' ? 400 : 500,
-    fontSize: row.kind === 'cardDetail' || row.kind === 'otherCategory' ? '12px' : undefined,
+    color: isDetailKind(row) ? '#9aa0a6' : row.kind === 'child' || row.kind === 'account' ? '#bdc1c6' : '#e8eaed',
+    fontWeight: row.kind === 'child' || row.kind === 'account' || isDetailKind(row) ? 400 : 500,
+    fontSize: isDetailKind(row) ? '12px' : undefined,
   }
   if (isNegativeBalance(row, value)) style.color = NEGATIVE_COLOR
   if (cell?.estimated) style.color = '#f9ab00'
@@ -215,7 +220,14 @@ function PlanActualCell({
   fmt: (n: number) => string
   overPlan?: boolean
 }) {
-  if (value === undefined) return <td data-testid={`projection-${testId}-cell`} />
+  if (value === undefined) {
+    // A member category of a budget group has no plan of its own (it is in the group row): not applicable.
+    return (
+      <td data-testid={`projection-${testId}-cell`} style={row.kind === 'budgetMember' ? { ...valueCellStyle(row, 0, null) } : undefined}>
+        {row.kind === 'budgetMember' ? '—' : null}
+      </td>
+    )
+  }
   const over = overPlan && isOutflowRow(row) && row.plan !== undefined && value > row.plan + 0.005
   const style = valueCellStyle(row, value, null)
   if (over) style.color = '#f28b82'
@@ -261,6 +273,25 @@ function accountLabelTitle(a: AccountBalanceRow, result: ProjectionResult): stri
   const parts = [`Today: ${accountMoney(a.start, a.currency, result)}`]
   if (a.minDate) parts.push(`Minimum: ${formatCurrency(a.minPrimary, code, decimalPlaces)} on ${a.minDate}`)
   return parts.join(' · ')
+}
+
+/** Label of a budget group row: a discreet «presupuesto» tag and, when it has rollover, a small note (already in the plan). */
+function BudgetTag({ budget, fmt }: { budget: NonNullable<TableRow['budget']>; fmt: (n: number) => string }) {
+  return (
+    <>
+      <span
+        data-testid="budget-group-tag"
+        style={{ marginLeft: '6px', padding: '0 6px', border: '1px solid #3c4043', borderRadius: '8px', color: '#9aa0a6', fontSize: '11px' }}
+      >
+        presupuesto
+      </span>
+      {budget.rollover ? (
+        <span data-testid="budget-group-rollover" title={`Incluye ${fmt(budget.rollover)} de rollover`} style={{ marginLeft: '6px', color: '#9aa0a6', fontSize: '11px' }}>
+          incluye {fmt(budget.rollover)} de rollover
+        </span>
+      ) : null}
+    </>
+  )
 }
 
 function ProjectionTable({
@@ -333,7 +364,7 @@ function ProjectionTable({
             const toggleKey: ExpandKey | undefined = row.kind === 'group' ? row.groupKey : row.expandKey
             const open = toggleKey !== undefined && expanded.has(toggleKey)
             const isAccount = row.kind === 'account'
-            const isDetail = row.kind === 'cardDetail' || row.kind === 'otherCategory'
+            const isDetail = isDetailKind(row)
             const rowBg = row.kind === 'balance' || row.kind === 'minBeforeIncome' || row.kind === 'cashBeforeIncome' ? BALANCE_BG : isAccount ? ACCOUNT_BG : undefined
             return (
               <tr
@@ -366,6 +397,7 @@ function ProjectionTable({
                       {row.label}
                     </button>
                   ) : toggleKey !== undefined ? (
+                    <>
                     <button
                       type="button"
                       onClick={() => onToggle(toggleKey)}
@@ -387,9 +419,12 @@ function ProjectionTable({
                       </span>
                       {row.label}
                     </button>
+                    {row.budget && <BudgetTag budget={row.budget} fmt={fmt} />}
+                    </>
                   ) : (
                     <>
                       {row.label}
+                      {row.budget && <BudgetTag budget={row.budget} fmt={fmt} />}
                       {isAccount && row.account?.kind === 'card' && (
                         <span
                           data-testid="account-card-tag"
@@ -412,7 +447,9 @@ function ProjectionTable({
                     <td
                       key={result.months[i]}
                       title={
-                        isDetail
+                        row.kind === 'budgetMember'
+                          ? undefined
+                          : isDetail
                           ? cardDetailCellTitle(row, i, result)
                           : isAccount
                           ? row.breakdown === 'minBeforeIncome'
