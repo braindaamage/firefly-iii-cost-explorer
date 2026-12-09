@@ -1,5 +1,6 @@
 import { Fragment, useState } from 'react'
 import type { ProjectionResult, ScopeNote } from 'firefly-cashflow-engine'
+import type { ScenarioInfo } from '../../hooks/useProjection'
 import { formatCurrency } from '../../lib/format-currency'
 import { milestoneItems } from '../../lib/projection-milestones'
 import { accountNeedsOf } from '../../lib/projection-needs'
@@ -315,3 +316,56 @@ export function MilestonesList({ result, fmt }: { result: ProjectionResult; fmt:
   )
 }
 
+
+/** History range, FX rates and starting balance; one row on desktop, a short column on mobile (inside a fold). */
+export function ProjectionMeta({ result, fmt, compact = false }: { result: ProjectionResult; fmt: (n: number) => string; compact?: boolean }) {
+  const meta = result.meta
+  const rates = Object.entries(meta.ratesUsed)
+  return (
+    <div
+      data-testid="projection-meta"
+      style={{
+        ...mutedStyle,
+        display: 'flex',
+        ...(compact ? { flexDirection: 'column', fontSize: '12px', gap: '4px' } : { flexWrap: 'wrap', gap: '4px 16px' }),
+      }}
+    >
+      <span>
+        History: {meta.historyRange.from}–{meta.historyRange.to} ({meta.historyMonthsUsed} month
+        {meta.historyMonthsUsed === 1 ? '' : 's'})
+      </span>
+      <span>
+        Rates:{' '}
+        {rates.length === 0
+          ? 'none needed'
+          : rates.map(([c, r]) => `${c} ×${r.factor.toPrecision(4)} (${r.date ?? 'override'})`).join(', ')}
+      </span>
+      <span>Starting balance: {fmt(result.startingBalance)}</span>
+    </div>
+  )
+}
+
+/** Banner of the scenario being projected (name, base and number of changes). */
+export function ScenarioStrip({ info, compact = false }: { info: ScenarioInfo; compact?: boolean }) {
+  return (
+    <div
+      data-testid="projection-scenario"
+      style={{
+        ...mutedStyle,
+        ...(compact ? { fontSize: '12px' } : {}),
+        color: '#fdd663',
+        borderLeft: '3px solid #fbbc04',
+        backgroundColor: 'rgba(251, 188, 4, 0.08)',
+        padding: '6px 10px',
+      }}
+    >
+      Scenario: {info.name} · based on {info.basedOn} · {info.changes} changes
+    </div>
+  )
+}
+
+/** Reference income from history, only when the projection found no income. */
+export function IncomeReferenceNote({ result, fmt, compact = false }: { result: ProjectionResult; fmt: (n: number) => string; compact?: boolean }) {
+  if (result.incomeReference === null || !result.warnings.some((w) => w.code === 'noIncome')) return null
+  return <div style={compact ? { ...mutedStyle, fontSize: '12px' } : mutedStyle}>Reference monthly income from history: {fmt(result.incomeReference)}</div>
+}

@@ -15,7 +15,16 @@ import { MobileResults } from './mobile/MobileResults'
 import { ProjectionChart } from './ProjectionChart'
 import { ProjectionSkeleton } from './ProjectionSkeleton'
 import { ProjectionTable } from './ProjectionTable'
-import { AccountNeedsSection, BalanceNotes, MilestonesList, NotesBlock, ProjectionLegend } from './sections'
+import {
+  AccountNeedsSection,
+  BalanceNotes,
+  IncomeReferenceNote,
+  MilestonesList,
+  NotesBlock,
+  ProjectionLegend,
+  ProjectionMeta,
+  ScenarioStrip,
+} from './sections'
 import { HORIZON_PRESETS, RANGE_MODES, buttonStyle, fontFamily, mutedStyle } from './shared'
 import { WarningsSection } from './WarningsSection'
 
@@ -71,13 +80,14 @@ export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowP
   // on mobile there is always one (the first by default) because the list below shows it.
   const [selectedMonth, setSelectedMonth] = useState<number | null>(null)
   const monthCount = result?.months.length ?? 0
+  // The horizon shrank below the stored month: drop it, so widening the horizon again does not bring back an old pick.
+  if (selectedMonth !== null && monthCount > 0 && selectedMonth >= monthCount) setSelectedMonth(null)
   const activeMonth = selectedMonth !== null && selectedMonth < monthCount ? selectedMonth : compact && monthCount > 0 ? 0 : null
   function selectMonth(i: number) {
     setSelectedMonth((prev) => (compact ? i : prev === i ? null : i))
   }
   const meta = result?.meta
   const fmt = result ? (n: number) => formatCurrency(n, result.currency.code, result.currency.decimalPlaces) : null
-  const rates = meta ? Object.entries(meta.ratesUsed) : []
 
   return (
     <div style={{ ...panelStyle, padding: compact ? '14px' : '20px', gap: compact ? '12px' : '16px' }} data-testid="cashflow-projection-card">
@@ -210,38 +220,13 @@ export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowP
               onSelectCategory={setSelection}
               selectedMonth={activeMonth}
               onSelectMonth={selectMonth}
+              drawerOpen={selection !== null}
             />
           ) : (
             <>
-              <div data-testid="projection-meta" style={{ ...mutedStyle, display: 'flex', flexWrap: 'wrap', gap: '4px 16px' }}>
-                <span>
-                  History: {meta.historyRange.from}–{meta.historyRange.to} ({meta.historyMonthsUsed} month
-                  {meta.historyMonthsUsed === 1 ? '' : 's'})
-                </span>
-                <span>
-                  Rates:{' '}
-                  {rates.length === 0
-                    ? 'none needed'
-                    : rates.map(([c, r]) => `${c} ×${r.factor.toPrecision(4)} (${r.date ?? 'override'})`).join(', ')}
-                </span>
-                <span>Starting balance: {fmt(result.startingBalance)}</span>
-              </div>
+              <ProjectionMeta result={result} fmt={fmt} />
 
-              {projection.scenarioInfo && (
-                <div
-                  data-testid="projection-scenario"
-                  style={{
-                    ...mutedStyle,
-                    color: '#fdd663',
-                    borderLeft: '3px solid #fbbc04',
-                    backgroundColor: 'rgba(251, 188, 4, 0.08)',
-                    padding: '6px 10px',
-                  }}
-                >
-                  Scenario: {projection.scenarioInfo.name} · based on {projection.scenarioInfo.basedOn} ·{' '}
-                  {projection.scenarioInfo.changes} changes
-                </div>
-              )}
+              {projection.scenarioInfo && <ScenarioStrip info={projection.scenarioInfo} />}
 
               <NotesBlock notes={result.notes} />
 
@@ -251,9 +236,7 @@ export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowP
               <ProjectionTable result={result} expanded={expanded} onToggle={toggle} onSelectCategory={setSelection} selectedMonth={activeMonth} />
               <ProjectionLegend />
 
-              {result.incomeReference !== null && result.warnings.some((w) => w.code === 'noIncome') && (
-                <div style={mutedStyle}>Reference monthly income from history: {fmt(result.incomeReference)}</div>
-              )}
+              <IncomeReferenceNote result={result} fmt={fmt} />
 
               <BalanceNotes result={result} />
               <AccountNeedsSection result={result} />

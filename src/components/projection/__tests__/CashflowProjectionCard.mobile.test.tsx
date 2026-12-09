@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { CashflowProjectionCard } from '../CashflowProjectionCard'
 import userEvent from '@testing-library/user-event'
 import { makeProjection, renderCard } from './helpers'
 import { RESULT } from './fixtures'
@@ -198,5 +200,59 @@ describe('CashflowProjectionCard mobile', () => {
     const sk = screen.getByTestId('projection-skeleton')
     expect(sk).toHaveAttribute('aria-busy', 'true')
     expect(sk.querySelectorAll('[data-skeleton-block]').length).toBeGreaterThan(10)
+  })
+
+  it('hides «Plan · Actual» when both are zero or missing', () => {
+    renderCard(makeProjection())
+    // payments:q3 has plan 0 and actual 0
+    const row = screen.getByTestId('projection-month-row-payments:q3')
+    expect(within(row).queryByTestId('projection-month-plan-actual')).not.toBeInTheDocument()
+    expect(row).not.toHaveTextContent('Plan')
+    // Balance has neither
+    expect(within(screen.getByTestId('projection-month-row-balance')).queryByTestId('projection-month-plan-actual')).not.toBeInTheDocument()
+  })
+
+  it('opens the row details from the amount button with the keyboard', async () => {
+    const user = userEvent.setup()
+    renderCard(makeProjection())
+    await user.click(screen.getAllByTestId('projection-month-chip')[1])
+    const btn = screen.getByRole('button', { name: 'Details of Renta M100' })
+    expect(btn.querySelector('div')).toBeNull() // valid HTML: only phrasing content inside a button
+    btn.focus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByTestId('projection-month-info')).toHaveTextContent(/Range:/)
+    expect(btn).toHaveAttribute('aria-expanded', 'true')
+    await user.keyboard('{Enter}')
+    expect(screen.queryByTestId('projection-month-info')).not.toBeInTheDocument()
+  })
+
+  it('moves focus into the full table, locks the page scroll and restores both on close', async () => {
+    const user = userEvent.setup()
+    renderCard(makeProjection())
+    const opener = screen.getByRole('button', { name: /View full table/ })
+    await user.click(opener)
+    expect(screen.getByRole('button', { name: 'Close full table' })).toHaveFocus()
+    expect(document.body.style.overflow).toBe('hidden')
+    await user.keyboard('{Escape}')
+    expect(screen.queryByTestId('projection-full-table')).not.toBeInTheDocument()
+    expect(opener).toHaveFocus()
+    expect(document.body.style.overflow).toBe('')
+  })
+
+  it('forgets a month that fell out of range when the horizon shrinks', async () => {
+    const user = userEvent.setup()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const ui = (p: ReturnType<typeof makeProjection>) => (
+      <QueryClientProvider client={client}>
+        <CashflowProjectionCard projection={p} baseUrl="https://ff.example.com" token="t" />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(ui(makeProjection()))
+    await user.click(screen.getAllByTestId('projection-month-chip')[2])
+    expect(screen.getByTestId('projection-month-title')).toHaveTextContent('Jan 27')
+    rerender(ui(makeProjection({ result: { ...RESULT, months: RESULT.months.slice(0, 2) } })))
+    expect(screen.getByTestId('projection-month-title')).toHaveTextContent('Rest of Nov')
+    rerender(ui(makeProjection()))
+    expect(screen.getByTestId('projection-month-title')).toHaveTextContent('Rest of Nov')
   })
 })

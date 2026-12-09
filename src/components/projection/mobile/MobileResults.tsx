@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { ProjectionResult } from 'firefly-cashflow-engine'
 import type { UseProjectionResult } from '../../../hooks/useProjection'
 import { accountNeedsOf } from '../../../lib/projection-needs'
@@ -6,8 +6,8 @@ import type { ExpandKey } from '../../../lib/projection-rows'
 import { hasUrgentReminder, warningsCount } from '../../../lib/projection-warnings'
 import type { OtherBreakdownSelection } from '../OtherBreakdownDrawer'
 import { ProjectionChart } from '../ProjectionChart'
-import { AccountNeedsSection, BalanceNotes, NotesBlock, ProjectionLegend } from '../sections'
-import { buttonStyle, mutedStyle } from '../shared'
+import { AccountNeedsSection, BalanceNotes, IncomeReferenceNote, NotesBlock, ProjectionLegend, ProjectionMeta, ScenarioStrip } from '../sections'
+import { buttonStyle } from '../shared'
 import { WarningsSection } from '../WarningsSection'
 import { Fold } from './Fold'
 import { FullTableOverlay } from './FullTableOverlay'
@@ -28,6 +28,7 @@ export function MobileResults({
   onSelectCategory,
   selectedMonth,
   onSelectMonth,
+  drawerOpen = false,
 }: {
   projection: UseProjectionResult
   result: ProjectionResult
@@ -37,10 +38,11 @@ export function MobileResults({
   onSelectCategory: (selection: OtherBreakdownSelection) => void
   selectedMonth: number
   onSelectMonth: (index: number) => void
+  /** A category drawer is open (on top of the full table, if that is open): Escape must close only the drawer. */
+  drawerOpen?: boolean
 }) {
   const [showFullTable, setShowFullTable] = useState(false)
-  const meta = result.meta
-  const rates = Object.entries(meta.ratesUsed)
+  const openerRef = useRef<HTMLButtonElement>(null)
   const balances = result.accountBalances
   const unmatched = (xs: number[] | undefined) => (xs ?? []).some((x) => Math.abs(x) >= 0.005)
   const hasBalanceNotes = !!balances && balances.rows.length > 0 && (balances.transfers.length > 0 || unmatched(balances.check) || unmatched(balances.checkMinBeforeIncome))
@@ -49,27 +51,13 @@ export function MobileResults({
 
   return (
     <>
-      {projection.scenarioInfo && (
-        <div
-          data-testid="projection-scenario"
-          style={{
-            ...mutedStyle,
-            fontSize: '12px',
-            color: '#fdd663',
-            borderLeft: '3px solid #fbbc04',
-            backgroundColor: 'rgba(251, 188, 4, 0.08)',
-            padding: '6px 10px',
-          }}
-        >
-          Scenario: {projection.scenarioInfo.name} · based on {projection.scenarioInfo.basedOn} · {projection.scenarioInfo.changes} changes
-        </div>
-      )}
+      {projection.scenarioInfo && <ScenarioStrip info={projection.scenarioInfo} compact />}
 
       <MilestoneChips result={result} fmt={fmt} />
       <ProjectionChart result={result} selectedMonth={selectedMonth} onSelectMonth={onSelectMonth} height={170} />
       <MonthStrip result={result} selectedMonth={selectedMonth} onSelectMonth={onSelectMonth} />
       <MonthDetail result={result} month={selectedMonth} expanded={expanded} onToggle={onToggle} onSelectCategory={onSelectCategory} fmt={fmt} />
-      <button type="button" onClick={() => setShowFullTable(true)} style={{ ...buttonStyle, alignSelf: 'center', borderRadius: '999px', fontSize: '12px' }}>
+      <button ref={openerRef} type="button" onClick={() => setShowFullTable(true)} style={{ ...buttonStyle, alignSelf: 'center', borderRadius: '999px', fontSize: '12px' }}>
         View full table ⤢
       </button>
       {showFullTable && (
@@ -80,22 +68,14 @@ export function MobileResults({
           onSelectCategory={onSelectCategory}
           selectedMonth={selectedMonth}
           onClose={() => setShowFullTable(false)}
+          escapeSuspended={drawerOpen}
+          returnFocusTo={openerRef}
         />
       )}
 
       <Fold title="History & rates" testId="projection-fold-meta">
-        <div data-testid="projection-meta" style={{ ...mutedStyle, fontSize: '12px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <span>
-            History: {meta.historyRange.from}–{meta.historyRange.to} ({meta.historyMonthsUsed} month{meta.historyMonthsUsed === 1 ? '' : 's'})
-          </span>
-          <span>
-            Rates: {rates.length === 0 ? 'none needed' : rates.map(([c, r]) => `${c} ×${r.factor.toPrecision(4)} (${r.date ?? 'override'})`).join(', ')}
-          </span>
-          <span>Starting balance: {fmt(result.startingBalance)}</span>
-        </div>
-        {result.incomeReference !== null && result.warnings.some((w) => w.code === 'noIncome') && (
-          <div style={{ ...mutedStyle, fontSize: '12px' }}>Reference monthly income from history: {fmt(result.incomeReference)}</div>
-        )}
+        <ProjectionMeta result={result} fmt={fmt} compact />
+        <IncomeReferenceNote result={result} fmt={fmt} compact />
       </Fold>
       {result.notes.length > 0 && (
         <Fold title="Notes" count={result.notes.length} testId="projection-fold-notes">

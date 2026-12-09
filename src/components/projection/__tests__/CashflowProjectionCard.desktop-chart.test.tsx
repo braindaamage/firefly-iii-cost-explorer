@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { makeProjection, renderCard } from './helpers'
 
@@ -60,5 +60,44 @@ describe('CashflowProjectionCard desktop: chart and selected month', () => {
     await user.click(screen.getByRole('button', { name: 'Select Jan 27' }))
     expect(screen.getAllByTestId('projection-column')[1]).not.toHaveAttribute('data-selected')
     expect(screen.getAllByTestId('projection-column')[2]).toHaveAttribute('data-selected', 'true')
+  })
+
+  describe('click on the chart itself', () => {
+    // Box at (100, 50) of 400x200: plot x 152..492 (3 months, ~113px each), y 58..220.
+    function mockBox() {
+      const plot = screen.getByTestId('projection-chart-plot')
+      plot.getBoundingClientRect = () => ({ left: 100, top: 50, width: 400, height: 200, right: 500, bottom: 250, x: 100, y: 50, toJSON: () => ({}) })
+      return plot
+    }
+
+    it('selects the month under the click even without a previous mousemove', () => {
+      renderCard(makeProjection())
+      const plot = mockBox()
+      fireEvent.click(plot, { clientX: 100 + 300, clientY: 50 + 100 }) // Jan 27 band
+      expect(screen.getAllByTestId('projection-column')[2]).toHaveAttribute('data-selected', 'true')
+      expect(screen.getAllByTestId('projection-column')[0]).not.toHaveAttribute('data-selected')
+      fireEvent.click(plot, { clientX: 100 + 70, clientY: 50 + 60 }) // Nov 26 band, top of the plot (no bar there)
+      expect(screen.getAllByTestId('projection-column')[0]).toHaveAttribute('data-selected', 'true')
+    })
+
+    it('ignores clicks on the axes and margins', () => {
+      renderCard(makeProjection())
+      const plot = mockBox()
+      fireEvent.click(plot, { clientX: 100 + 10, clientY: 50 + 100 }) // Y axis
+      fireEvent.click(plot, { clientX: 100 + 200, clientY: 50 + 190 }) // X axis labels
+      fireEvent.click(plot, { clientX: 100 + 396, clientY: 50 + 100 }) // right margin
+      expect(selected()).toHaveLength(0)
+    })
+  })
+
+  it('keeps the fixed first column in both header rows (no rowSpan)', () => {
+    renderCard(makeProjection())
+    const first = screen.getByTestId('projection-col-plan').closest('tr')!.firstElementChild as HTMLElement
+    expect(first.tagName).toBe('TH')
+    expect(first).toHaveStyle({ position: 'sticky', left: '0px' })
+    expect(first).toHaveStyle({ backgroundColor: '#1e1e1e' })
+    const top = screen.getAllByTestId('projection-column')[0].closest('tr')!.firstElementChild as HTMLElement
+    expect(top).not.toHaveAttribute('rowspan')
+    expect(top).toHaveStyle({ position: 'sticky' })
   })
 })
