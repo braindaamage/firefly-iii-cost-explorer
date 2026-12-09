@@ -77,7 +77,9 @@ function DetailRow({
 
   // Current month: Plan / Actual of the row go under the amount (the amount itself is the Pending column).
   const planActual: { text: string; over: boolean }[] = []
-  if (month === 0 && !isCategory) {
+  // Nothing to say when both are zero or missing (Income, Planned payments... often have neither).
+  const hasPlanActual = (row.plan ?? 0) !== 0 || (row.actual ?? 0) !== 0
+  if (month === 0 && !isCategory && hasPlanActual) {
     if (row.plan !== undefined) planActual.push({ text: `Plan ${fmt(row.plan)}`, over: false })
     if (row.actual !== undefined) {
       planActual.push({ text: `Actual ${fmt(row.actual)}`, over: isOutflowRow(row) && row.plan !== undefined && row.actual > row.plan + 0.005 })
@@ -89,21 +91,21 @@ function DetailRow({
   const amountStyle = { ...valueCellStyle(row, value, row.cells?.[month] ?? null), padding: 0, fontSize: undefined }
 
   const amount = (
-    <div style={{ textAlign: 'right', flexShrink: 0 }}>
-      <div data-testid="projection-month-amount" style={amountStyle}>
+    <span style={{ display: 'block', textAlign: 'right', flexShrink: 0 }}>
+      <span data-testid="projection-month-amount" style={{ ...amountStyle, display: 'block' }}>
         {isCategory ? fmt(value) : rowCellText(row, value, fmt)}
-      </div>
+      </span>
       {planActual.length > 0 && (
-        <div data-testid="projection-month-plan-actual" style={{ fontSize: '11px', color: GRAY, whiteSpace: 'nowrap' }}>
+        <span data-testid="projection-month-plan-actual" style={{ display: 'block', fontSize: '11px', color: GRAY, whiteSpace: 'nowrap' }}>
           {planActual.map((p, i) => (
             <span key={p.text} style={p.over ? { color: NEGATIVE_COLOR } : undefined}>
               {i > 0 ? ' · ' : ''}
               {p.text}
             </span>
           ))}
-        </div>
+        </span>
       )}
-    </div>
+    </span>
   )
 
   if (noValue) return null
@@ -168,6 +170,10 @@ function DetailRow({
             type="button"
             aria-expanded={infoOpen}
             aria-label={`Details of ${row.label}`}
+            onClick={(e) => {
+              e.stopPropagation()
+              setInfoOpen((o) => !o)
+            }}
             style={{ ...plainButton, textAlign: 'right', display: 'block', cursor: 'pointer' }}
           >
             {amount}

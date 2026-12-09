@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ProjectionResult } from 'firefly-cashflow-engine'
 import type { ExpandKey } from '../../../lib/projection-rows'
 import type { OtherBreakdownSelection } from '../OtherBreakdownDrawer'
@@ -16,6 +16,8 @@ export function FullTableOverlay({
   onSelectCategory,
   selectedMonth,
   onClose,
+  escapeSuspended = false,
+  returnFocusTo,
 }: {
   result: ProjectionResult
   expanded: ReadonlySet<ExpandKey>
@@ -23,14 +25,38 @@ export function FullTableOverlay({
   onSelectCategory: (selection: OtherBreakdownSelection) => void
   selectedMonth: number | null
   onClose: () => void
+  /** True while something opened from the table (the category drawer) is on top: Escape then belongs to it. */
+  escapeSuspended?: boolean
+  /** Element that gets the focus back when the overlay closes (the «View full table» button). */
+  returnFocusTo?: React.RefObject<HTMLElement | null>
 }) {
+  const closeRef = useRef<HTMLButtonElement>(null)
+  // Latest values for the listener, which is registered once.
+  const live = useRef({ onClose, escapeSuspended })
+  useEffect(() => {
+    live.current = { onClose, escapeSuspended }
+  })
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key !== 'Escape' || e.defaultPrevented || live.current.escapeSuspended) return
+      live.current.onClose()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [])
+
+  // Focus the close button on open, give the focus back on close, and keep the page behind from scrolling.
+  useEffect(() => {
+    const opener = returnFocusTo?.current
+    closeRef.current?.focus()
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = previous
+      opener?.focus()
+    }
+  }, [returnFocusTo])
 
   return (
     <div
@@ -42,7 +68,7 @@ export function FullTableOverlay({
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 14px', borderBottom: '1px solid #3c4043' }}>
         <span style={{ color: '#e8eaed', fontSize: '14px', fontWeight: 500 }}>Cash flow projection</span>
-        <button type="button" onClick={onClose} aria-label="Close full table" style={buttonStyle}>
+        <button ref={closeRef} type="button" onClick={onClose} aria-label="Close full table" style={buttonStyle}>
           Close
         </button>
       </div>
