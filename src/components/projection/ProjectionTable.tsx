@@ -133,7 +133,8 @@ export function ProjectionTable({
       <table style={{ borderCollapse: 'collapse', fontSize: '13px', fontFamily, width: '100%' }}>
         <thead>
           <tr>
-            <th scope="col" rowSpan={2} style={{ ...stickyBase, color: '#9aa0a6', fontWeight: 500 }}>
+            {/* No rowSpan: a sticky cell only covers its own row, so the second header row gets its own sticky cell. */}
+            <th scope="col" style={{ ...stickyBase, color: '#9aa0a6', fontWeight: 500 }}>
               {code}
             </th>
             <th
@@ -159,6 +160,7 @@ export function ProjectionTable({
             ))}
           </tr>
           <tr style={{ borderBottom: '1px solid #3c4043' }}>
+            <th scope="col" style={stickyBase} />
             <th scope="col" data-testid="projection-col-plan" data-selected={isSel(0) ? 'true' : undefined} style={isSel(0) ? { ...headStyle, ...selectedHeadSub } : headStyle}>
               Plan
             </th>
