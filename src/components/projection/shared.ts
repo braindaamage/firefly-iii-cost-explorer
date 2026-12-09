@@ -45,6 +45,8 @@ export function cashBeforeIncomeTitle(date: string | null | undefined): string {
 }
 
 export const NEGATIVE_COLOR = '#f28b82'
+export const SELECTED_BG = 'rgba(138, 180, 248, 0.12)'
+export const SELECTED_BORDER = '2px solid #8ab4f8'
 export const BALANCE_BG = '#252525'
 export const ACCOUNT_BG = '#222'
 

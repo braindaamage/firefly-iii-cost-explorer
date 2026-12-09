@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import type { ProjectionResult } from 'firefly-cashflow-engine'
 import { formatCurrency } from '../../lib/format-currency'
 import { buildTableRows, columnLabels, monthLabel } from '../../lib/projection-rows'
@@ -7,15 +7,13 @@ import {
   ACCOUNT_BG,
   BALANCE_BG,
   accountLabelTitle,
-  accountMinCellTitle,
-  accountCellTitle,
-  cardDetailCellTitle,
-  cashBeforeIncomeTitle,
-  cellTitle,
+  SELECTED_BG,
+  SELECTED_BORDER,
   fontFamily,
   isDetailKind,
   isNegativeBalance,
-  minBeforeIncomeTitle,
+  rowCellText,
+  rowCellTitle,
   valueCellStyle,
 } from './shared'
 import type { OtherBreakdownSelection } from './OtherBreakdownDrawer'
@@ -51,28 +49,36 @@ function PlanActualCell({
   value,
   fmt,
   overPlan = false,
+  selected = false,
 }: {
   testId: 'plan' | 'actual'
   row: TableRow
   value: number | undefined
   fmt: (n: number) => string
   overPlan?: boolean
+  selected?: boolean
 }) {
   if (value === undefined) {
     // A member category of a budget group has no plan of its own (it is in the group row): not applicable.
     return (
-      <td data-testid={`projection-${testId}-cell`} style={row.kind === 'budgetMember' ? { ...valueCellStyle(row, 0, null) } : undefined}>
+      <td
+        data-testid={`projection-${testId}-cell`}
+        data-selected={selected ? 'true' : undefined}
+        style={{ ...(row.kind === 'budgetMember' ? valueCellStyle(row, 0, null) : {}), ...(selected ? { backgroundColor: SELECTED_BG } : {}) }}
+      >
         {row.kind === 'budgetMember' ? '—' : null}
       </td>
     )
   }
   const over = overPlan && isOutflowRow(row) && row.plan !== undefined && value > row.plan + 0.005
   const style = valueCellStyle(row, value, null)
+  if (selected) style.backgroundColor = SELECTED_BG
   if (over) style.color = '#f28b82'
   return (
     <td
       data-testid={`projection-${testId}-cell`}
       data-over-plan={over ? 'true' : undefined}
+      data-selected={selected ? 'true' : undefined}
       title={over ? `Over plan by ${fmt(value - row.plan!)}` : undefined}
       style={style}
     >
@@ -86,12 +92,23 @@ export function ProjectionTable({
   expanded,
   onToggle,
   onSelectCategory,
+  selectedMonth = null,
 }: {
   result: ProjectionResult
   expanded: ReadonlySet<ExpandKey>
   onToggle: (key: ExpandKey) => void
   onSelectCategory: (selection: OtherBreakdownSelection) => void
+  /** Index of the month whose column is highlighted (all three Plan/Actual/Pending columns for the current month). */
+  selectedMonth?: number | null
 }) {
+  const scrollRef = useRef<HTMLDivElement>(null)
+  // Bring the highlighted column into view inside the horizontally scrolling container.
+  useEffect(() => {
+    if (selectedMonth === null) return
+    const th = scrollRef.current?.querySelector<HTMLElement>('thead th[data-selected="true"]')
+    th?.scrollIntoView?.({ inline: 'center', block: 'nearest' })
+  }, [selectedMonth])
+  const isSel = (i: number) => selectedMonth === i
   const rows = useMemo(() => buildTableRows(result, expanded), [result, expanded])
   const labels = columnLabels(result.months)
   const { code, decimalPlaces } = result.currency
@@ -99,6 +116,8 @@ export function ProjectionTable({
 
   const headStyle: React.CSSProperties = { padding: '6px 10px', textAlign: 'right', color: '#9aa0a6', fontWeight: 500, whiteSpace: 'nowrap' }
   const separator: React.CSSProperties = { borderRight: '1px solid #3c4043' }
+  const selectedHead: React.CSSProperties = { backgroundColor: SELECTED_BG, borderTop: SELECTED_BORDER }
+  const selectedHeadSub: React.CSSProperties = { backgroundColor: SELECTED_BG, borderBottom: SELECTED_BORDER }
 
   const stickyBase: React.CSSProperties = {
     position: 'sticky',
@@ -113,7 +132,7 @@ export function ProjectionTable({
   }
 
   return (
-    <div data-testid="projection-table-scroll" style={{ overflowX: 'auto', border: '1px solid #3c4043', borderRadius: '6px' }}>
+    <div ref={scrollRef} data-testid="projection-table-scroll" style={{ overflowX: 'auto', border: '1px solid #3c4043', borderRadius: '6px' }}>
       <table style={{ borderCollapse: 'collapse', fontSize: '13px', fontFamily, width: '100%' }}>
         <thead>
           <tr>
@@ -124,24 +143,32 @@ export function ProjectionTable({
               scope="colgroup"
               colSpan={3}
               data-testid="projection-column"
-              style={{ ...headStyle, textAlign: 'center', borderBottom: '1px solid #3c4043', ...separator }}
+              data-selected={isSel(0) ? 'true' : undefined}
+              style={{ ...headStyle, textAlign: 'center', borderBottom: '1px solid #3c4043', ...separator, ...(isSel(0) ? { backgroundColor: SELECTED_BG, borderTop: SELECTED_BORDER } : {}) }}
             >
               {monthLabel(result.months[0])}
             </th>
             {labels.slice(1).map((l, i) => (
-              <th key={result.months[i + 1]} scope="col" rowSpan={2} data-testid="projection-column" style={headStyle}>
+              <th
+                key={result.months[i + 1]}
+                scope="col"
+                rowSpan={2}
+                data-testid="projection-column"
+                data-selected={isSel(i + 1) ? 'true' : undefined}
+                style={isSel(i + 1) ? { ...headStyle, ...selectedHead, borderBottom: SELECTED_BORDER } : headStyle}
+              >
                 {l}
               </th>
             ))}
           </tr>
           <tr style={{ borderBottom: '1px solid #3c4043' }}>
-            <th scope="col" data-testid="projection-col-plan" style={headStyle}>
+            <th scope="col" data-testid="projection-col-plan" data-selected={isSel(0) ? 'true' : undefined} style={isSel(0) ? { ...headStyle, ...selectedHeadSub } : headStyle}>
               Plan
             </th>
-            <th scope="col" data-testid="projection-col-actual" style={headStyle}>
+            <th scope="col" data-testid="projection-col-actual" data-selected={isSel(0) ? 'true' : undefined} style={isSel(0) ? { ...headStyle, ...selectedHeadSub } : headStyle}>
               Actual
             </th>
-            <th scope="col" data-testid="projection-col-pending" style={{ ...headStyle, ...separator }}>
+            <th scope="col" data-testid="projection-col-pending" data-selected={isSel(0) ? 'true' : undefined} style={{ ...headStyle, ...separator, ...(isSel(0) ? selectedHeadSub : {}) }}>
               Pending
             </th>
           </tr>
@@ -223,39 +250,30 @@ export function ProjectionTable({
                     </>
                   )}
                 </th>
-                <PlanActualCell testId="plan" row={row} value={row.plan} fmt={fmt} />
-                <PlanActualCell testId="actual" row={row} value={row.actual} fmt={fmt} overPlan />
+                <PlanActualCell testId="plan" row={row} value={row.plan} fmt={fmt} selected={isSel(0)} />
+                <PlanActualCell testId="actual" row={row} value={row.actual} fmt={fmt} overPlan selected={isSel(0)} />
                 {row.kind === 'otherCategory' && result.months.map((m, i) => (
-                  <td key={m} style={i === 0 ? { ...valueCellStyle(row, 0, null), ...separator } : valueCellStyle(row, 0, null)} />
+                  <td
+                    key={m}
+                    data-selected={isSel(i) ? 'true' : undefined}
+                    style={{ ...valueCellStyle(row, 0, null), ...(i === 0 ? separator : {}), ...(isSel(i) ? { backgroundColor: SELECTED_BG } : {}) }}
+                  />
                 ))}
                 {row.values.map((v, i) => {
                   const cell = row.cells?.[i]
                   return (
                     <td
                       key={result.months[i]}
-                      title={
-                        row.kind === 'budgetMember'
-                          ? undefined
-                          : isDetail
-                          ? cardDetailCellTitle(row, i, result)
-                          : isAccount
-                          ? row.breakdown === 'minBeforeIncome'
-                            ? accountMinCellTitle(row.account!, i, row.minDates?.[i], result)
-                            : accountCellTitle(row.account!, i, result)
-                          : row.kind === 'minBeforeIncome'
-                            ? minBeforeIncomeTitle(row.minDates?.[i], row.incomeDates?.[i])
-                            : row.kind === 'cashBeforeIncome'
-                              ? cashBeforeIncomeTitle(row.cashDates?.[i])
-                              : cellTitle(cell, fmt)
-                      }
+                      title={rowCellTitle(row, i, result, fmt)}
                       data-manual={cell?.manual ? 'true' : undefined}
                       data-estimated={cell?.estimated ? 'true' : undefined}
                       data-range={cell?.range ? 'true' : undefined}
                       data-negative={isNegativeBalance(row, v) ? 'true' : undefined}
+                      data-selected={isSel(i) ? 'true' : undefined}
                       data-testid={i === 0 ? 'projection-pending-cell' : undefined}
-                      style={i === 0 ? { ...valueCellStyle(row, v, cell), ...separator } : valueCellStyle(row, v, cell)}
+                      style={{ ...valueCellStyle(row, v, cell), ...(i === 0 ? separator : {}), ...(isSel(i) ? { backgroundColor: SELECTED_BG } : {}) }}
                     >
-                      {v === 0 && row.kind !== 'net' && row.kind !== 'balance' && row.kind !== 'minBeforeIncome' && row.kind !== 'cashBeforeIncome' && (!isAccount || isDetail) ? '–' : fmt(v)}
+                      {rowCellText(row, v, fmt)}
                     </td>
                   )
                 })}

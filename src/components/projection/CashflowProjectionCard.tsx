@@ -10,6 +10,7 @@ import { GearIcon, HorizonInput, Segmented } from './controls'
 import { OtherBreakdownDrawer } from './OtherBreakdownDrawer'
 import type { OtherBreakdownSelection } from './OtherBreakdownDrawer'
 import { ProjectionSettingsPanel } from './ProjectionSettingsPanel'
+import { ProjectionChart } from './ProjectionChart'
 import { ProjectionSkeleton } from './ProjectionSkeleton'
 import { ProjectionTable } from './ProjectionTable'
 import { AccountNeedsSection, BalanceNotes, MilestonesList, NotesBlock, ProjectionLegend } from './sections'
@@ -64,6 +65,14 @@ export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowP
   }
 
   const compact = breakpoint === 'mobile'
+  // Month picked in the chart: highlights its column on desktop (none by default, a second click clears it);
+  // on mobile there is always one (the first by default) because the list below shows it.
+  const [selectedMonth, setSelectedMonth] = useState<number | null>(null)
+  const monthCount = result?.months.length ?? 0
+  const activeMonth = selectedMonth !== null && selectedMonth < monthCount ? selectedMonth : compact && monthCount > 0 ? 0 : null
+  function selectMonth(i: number) {
+    setSelectedMonth((prev) => (compact ? i : prev === i ? null : i))
+  }
   const meta = result?.meta
   const fmt = result ? (n: number) => formatCurrency(n, result.currency.code, result.currency.decimalPlaces) : null
   const rates = meta ? Object.entries(meta.ratesUsed) : []
@@ -213,7 +222,8 @@ export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowP
 
           <MilestonesList result={result} fmt={fmt} />
 
-          <ProjectionTable result={result} expanded={expanded} onToggle={toggle} onSelectCategory={setSelection} />
+          <ProjectionChart result={result} selectedMonth={activeMonth} onSelectMonth={selectMonth} height={compact ? 170 : 200} />
+          <ProjectionTable result={result} expanded={expanded} onToggle={toggle} onSelectCategory={setSelection} selectedMonth={activeMonth} />
           <OtherBreakdownDrawer
             selection={selection}
             monthLabel={monthLabel(result.months[0])}
