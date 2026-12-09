@@ -154,3 +154,19 @@ export function warningsCount(result: ProjectionResult): number {
     toCheckWarnings(result.warnings).length
   )
 }
+
+/** «1 reminder · 2 cash shortfalls · …»; the urgent reminders are left out when they are shown apart (desktop), kept in when everything shares one list. */
+export function warningsSummary(result: ProjectionResult, includeUrgent = false): string {
+  const cash = cashShortfallRuns(result).length
+  const total = totalBelowZeroRuns(result).length
+  const check = toCheckWarnings(result.warnings).length
+  const reminders = result.reminders.length
+  return [
+    (includeUrgent || !hasUrgentReminder(result.reminders)) && reminders > 0 && `${reminders} reminder${reminders === 1 ? '' : 's'}`,
+    cash > 0 && `${cash} cash shortfall${cash === 1 ? '' : 's'}`,
+    total > 0 && `${total} below zero`,
+    check > 0 && `${check} to check`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}

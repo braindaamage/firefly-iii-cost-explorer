@@ -10,11 +10,18 @@ import { BALANCE_BG, buttonStyle, fontFamily, mutedStyle } from './shared'
 
 // ─── Legend ───────────────────────────────────────────────────────────────────
 
-export function ProjectionLegend() {
+export function ProjectionLegend({ compact = false }: { compact?: boolean }) {
   const sample: React.CSSProperties = { fontVariantNumeric: 'tabular-nums', marginRight: '6px' }
-  const item: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', marginRight: '18px', whiteSpace: 'nowrap' }
+  // Phone: one item per line and the text wraps inside the card (a nowrap line widens the whole page).
+  const item: React.CSSProperties = compact
+    ? { display: 'block', minWidth: 0, overflowWrap: 'anywhere' }
+    : { display: 'inline-flex', alignItems: 'center', marginRight: '18px', whiteSpace: 'nowrap' }
   return (
-    <div data-testid="projection-legend" style={{ ...mutedStyle, fontSize: '12px', display: 'flex', flexWrap: 'wrap', rowGap: '4px' }}>
+    <div
+      data-testid="projection-legend"
+      data-compact={compact ? 'true' : undefined}
+      style={{ ...mutedStyle, fontSize: '12px', display: 'flex', flexWrap: 'wrap', rowGap: '4px', ...(compact ? { flexDirection: 'column', flexWrap: 'nowrap', minWidth: 0 } : {}) }}
+    >
       <span style={item}>
         <span style={{ ...sample, color: '#bdc1c6' }}>€100.00</span>
         automatic (history average or subscription amount)
@@ -82,8 +89,51 @@ interface RouteRow {
   perMonth: { date: string; amount: number }[][]
 }
 
+type TransferGroup = { reason: TransferReason; label: string; routes: RouteRow[] }
+
+/** Phone version: the transfers of ONE month as stacked groups, «From → To» with the amount on the right and the day(s) below. No horizontal scroll. */
+function TransfersList({ result, groups, month, fmt }: { result: ProjectionResult; groups: TransferGroup[]; month: number; fmt: (n: number) => string }) {
+  const shown = groups
+    .map((g) => ({
+      ...g,
+      routes: g.routes
+        .map((r) => ({ ...r, items: [...(r.perMonth[month] ?? [])].sort((x, y) => x.date.localeCompare(y.date)) }))
+        .filter((r) => r.items.some((t) => t.amount !== 0)),
+    }))
+    .filter((g) => g.routes.length > 0)
+  const label = monthLabel(result.months[month])
+  return (
+    <div data-testid="account-transfers" data-compact="true" style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '6px', minWidth: 0 }}>
+      {shown.length === 0 && <div style={{ color: '#9aa0a6' }}>No transfers in {label}</div>}
+      {shown.map((g) => (
+        <div key={g.reason} data-testid={`transfers-group-${g.reason}`} style={{ minWidth: 0 }}>
+          <div style={{ color: '#e8eaed', fontWeight: 500, backgroundColor: BALANCE_BG, padding: '4px 8px', borderRadius: '4px', overflowWrap: 'anywhere' }}>{g.label}</div>
+          {g.routes.map((r) => {
+            const total = r.items.reduce((sum, t) => sum + t.amount, 0)
+            return (
+              <div
+                key={r.key}
+                data-testid={`transfers-route-${g.reason}-${r.key}`}
+                style={{ padding: '6px 8px', borderBottom: '1px solid #2a2b2e', minWidth: 0 }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', minWidth: 0 }}>
+                  <span style={{ color: '#bdc1c6', minWidth: 0, flex: '1 1 0', overflowWrap: 'anywhere' }}>{r.label}</span>
+                  <span data-testid="transfers-cell" style={{ color: '#bdc1c6', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
+                    {fmt(total)}
+                  </span>
+                </div>
+                <div style={{ color: '#9aa0a6', fontSize: '12px', overflowWrap: 'anywhere' }}>{r.items.map((t) => t.date).join(' · ')}</div>
+              </div>
+            )
+          })}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /** Month-by-month table of the projected transfers: routes grouped by reason, one cell per month. */
-function TransfersTable({ result, nameOf }: { result: ProjectionResult; nameOf: (id: string) => string }) {
+function TransfersTable({ result, nameOf, month }: { result: ProjectionResult; nameOf: (id: string) => string; month?: number }) {
   const transfers = result.accountBalances!.transfers
   const { code, decimalPlaces } = result.currency
   const fmt = (n: number) => formatCurrency(n, code, decimalPlaces)
@@ -104,6 +154,8 @@ function TransfersTable({ result, nameOf }: { result: ProjectionResult; nameOf: 
     }
     return { reason, label, routes: [...routes.values()] }
   }).filter((g) => g.routes.length > 0)
+
+  if (month !== undefined) return <TransfersList result={result} groups={groups} month={month} fmt={fmt} />
 
   const headStyle: React.CSSProperties = { padding: '6px 10px', textAlign: 'right', color: '#9aa0a6', fontWeight: 500, whiteSpace: 'nowrap' }
   const stickyBase: React.CSSProperties = {
@@ -184,7 +236,7 @@ function TransfersTable({ result, nameOf }: { result: ProjectionResult; nameOf: 
   )
 }
 
-export function BalanceNotes({ result }: { result: ProjectionResult }) {
+export function BalanceNotes({ result, month }: { result: ProjectionResult; /** Phone: show only the transfers of this month (index into `result.months`), as a list instead of the table. */ month?: number }) {
   const balances = result.accountBalances
   const [showTransfers, setShowTransfers] = useState(false)
   if (!balances || balances.rows.length === 0) return null
@@ -223,7 +275,7 @@ export function BalanceNotes({ result }: { result: ProjectionResult }) {
           >
             {showTransfers ? '▾' : '▸'} Projected transfers
           </button>
-          {showTransfers && <TransfersTable result={result} nameOf={nameOf} />}
+          {showTransfers && <TransfersTable result={result} nameOf={nameOf} month={month} />}
         </div>
       )}
     </>

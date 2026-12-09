@@ -95,18 +95,23 @@ function DetailRow({
       <span data-testid="projection-month-amount" style={{ ...amountStyle, display: 'block' }}>
         {isCategory ? fmt(value) : rowCellText(row, value, fmt)}
       </span>
-      {planActual.length > 0 && (
-        <span data-testid="projection-month-plan-actual" style={{ display: 'block', fontSize: '11px', color: GRAY, whiteSpace: 'nowrap' }}>
-          {planActual.map((p, i) => (
-            <span key={p.text} style={p.over ? { color: NEGATIVE_COLOR } : undefined}>
-              {i > 0 ? ' · ' : ''}
-              {p.text}
-            </span>
-          ))}
-        </span>
-      )}
     </span>
   )
+  // Plan / Actual go on their own line under label and amount, full width, so a long label never pushes them out of the card.
+  const subline =
+    planActual.length > 0 ? (
+      <span
+        data-testid="projection-month-plan-actual"
+        style={{ flexBasis: '100%', minWidth: 0, textAlign: 'right', fontSize: '11px', color: GRAY, whiteSpace: 'normal', overflowWrap: 'anywhere' }}
+      >
+        {planActual.map((p, i) => (
+          <span key={p.text} style={p.over ? { color: NEGATIVE_COLOR } : undefined}>
+            {i > 0 ? ' · ' : ''}
+            {p.text}
+          </span>
+        ))}
+      </span>
+    ) : null
 
   if (noValue) return null
 
@@ -119,7 +124,9 @@ function DetailRow({
           display: 'flex',
           alignItems: 'flex-start',
           justifyContent: 'space-between',
-          gap: '8px',
+          flexWrap: 'wrap',
+          gap: '2px 8px',
+          minWidth: 0,
           padding: `9px 2px 9px ${indent(row)}px`,
           borderBottom: '1px solid #2a2b2e',
           fontSize,
@@ -128,7 +135,7 @@ function DetailRow({
           cursor: infoText ? 'pointer' : undefined,
         }}
       >
-        <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px 6px' }}>
+        <div style={{ minWidth: 0, flex: '1 1 0', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px 6px', overflowWrap: 'anywhere' }}>
           {isCategory ? (
             <button
               type="button"
@@ -181,6 +188,7 @@ function DetailRow({
         ) : (
           amount
         )}
+        {subline}
       </div>
       {infoOpen && infoText && (
         <div data-testid="projection-month-info" style={{ padding: '6px 2px 6px 16px', fontSize: '12px', color: GRAY, whiteSpace: 'pre-wrap', borderBottom: '1px solid #2a2b2e' }}>
