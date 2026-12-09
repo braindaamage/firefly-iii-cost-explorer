@@ -4,12 +4,14 @@ import type { ProjectionResult } from 'firefly-cashflow-engine'
 import { formatCurrencyShort } from '../../lib/formatters'
 import { formatCurrency } from '../../lib/format-currency'
 import { buildTableRows, monthLabel } from '../../lib/projection-rows'
+import { MARGIN, X_AXIS_HEIGHT, Y_AXIS_WIDTH, monthIndexAt } from './chartGeometry'
 import { fontFamily } from './shared'
 
 const BLUE = '#8ab4f8'
 const RED = '#f28b82'
 const YELLOW = '#fdd663'
 const DIMMED = 0.45
+
 const NO_EXPANDED: ReadonlySet<never> = new Set()
 
 // Same trick as SpendingTrendChart: the tooltip must stay above the table's sticky header/column.
@@ -90,24 +92,27 @@ export function ProjectionChart({
 
   return (
     <div data-testid="projection-chart" style={{ position: 'relative', width: '100%' }}>
-      <div style={{ height: `${height}px` }}>
+      <div
+        data-testid="projection-chart-plot"
+        style={{ height: `${height}px`, cursor: 'pointer' }}
+        onClick={(e) => {
+          const box = e.currentTarget.getBoundingClientRect()
+          const i = monthIndexAt(e.clientX - box.left, e.clientY - box.top, box.width, box.height, data.length)
+          if (i !== null) onSelectMonth(i)
+        }}
+      >
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart
             data={data}
-            margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
-            onClick={(state) => {
-              const i = Number(state?.activeTooltipIndex)
-              if (Number.isInteger(i) && i >= 0 && i < data.length) onSelectMonth(i)
-            }}
-            style={{ cursor: 'pointer' }}
+            margin={MARGIN}
           >
-            <XAxis dataKey="label" tick={{ fill: '#9aa0a6', fontSize: 11 }} axisLine={false} tickLine={false} />
+            <XAxis dataKey="label" height={X_AXIS_HEIGHT} tick={{ fill: '#9aa0a6', fontSize: 11 }} axisLine={false} tickLine={false} />
             <YAxis
               tickFormatter={(v: number) => formatCurrencyShort(v, code)}
               tick={{ fill: '#9aa0a6', fontSize: 11 }}
               axisLine={false}
               tickLine={false}
-              width={52}
+              width={Y_AXIS_WIDTH}
             />
             <Tooltip
               wrapperStyle={{ zIndex: TOOLTIP_Z_INDEX }}
