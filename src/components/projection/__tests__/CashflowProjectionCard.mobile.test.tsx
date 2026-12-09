@@ -255,4 +255,64 @@ describe('CashflowProjectionCard mobile', () => {
     rerender(ui(makeProjection()))
     expect(screen.getByTestId('projection-month-title')).toHaveTextContent('Rest of Nov')
   })
+
+  describe('layout that never widens the page', () => {
+    const withReminder = {
+      ...RESULT,
+      reminders: [
+        { scopeId: 's', scopeName: 'Escenario con un nombre muy largo', reminderId: 'r', text: 'Recordatorio con un texto largo', dueDate: '2026-12-20', daysLeft: 21, overdue: false },
+      ],
+    }
+
+    it('wraps the legend instead of using nowrap lines', async () => {
+      const user = userEvent.setup()
+      renderCard(makeProjection())
+      await user.click(within(screen.getByTestId('projection-fold-legend')).getByText('Legend'))
+      const legend = screen.getByTestId('projection-legend')
+      expect(legend).toHaveAttribute('data-compact', 'true')
+      expect(legend.firstElementChild).toHaveStyle({ overflowWrap: 'anywhere' })
+      expect(legend.firstElementChild).not.toHaveStyle({ whiteSpace: 'nowrap' })
+    })
+
+    it('lists the transfers of the selected month instead of the desktop table', async () => {
+      const user = userEvent.setup()
+      renderCard(makeProjection())
+      await user.click(screen.getByRole('button', { name: /Projected transfers/ }))
+      const box = screen.getByTestId('account-transfers')
+      expect(box.querySelector('table')).toBeNull()
+      expect(box).toHaveTextContent('No transfers in Nov 26')
+      await user.click(screen.getAllByTestId('projection-month-chip')[1])
+      expect(screen.getByTestId('transfers-group-cardPayment')).toHaveTextContent('Card payments')
+      expect(screen.getByTestId('transfers-route-cardPayment-1>3')).toHaveTextContent('2026-12-05')
+      expect(screen.getByTestId('transfers-cell')).toHaveTextContent(/400/)
+      // the Allocation transfer belongs to Jan 27 and is left out of Dec 26
+      expect(screen.queryByTestId('transfers-group-allocation')).not.toBeInTheDocument()
+      await user.click(screen.getAllByTestId('projection-month-chip')[2])
+      expect(screen.getByTestId('transfers-group-allocation')).toBeInTheDocument()
+      expect(screen.queryByTestId('transfers-group-cardPayment')).not.toBeInTheDocument()
+    })
+
+    it('shows Warnings as a single level: summary in the fold, no inner toggle, stacked items', async () => {
+      const user = userEvent.setup()
+      renderCard(makeProjection({ result: withReminder }))
+      const fold = screen.getByTestId('projection-fold-warnings')
+      expect(fold).toHaveTextContent(/Warnings · 1 reminder · .*to check/)
+      await user.click(within(fold).getByText(/^Warnings/))
+      expect(screen.queryByTestId('projection-warnings-toggle')).not.toBeInTheDocument()
+      expect(within(fold).queryByText(/Warnings:/)).not.toBeInTheDocument()
+      const reminder = screen.getByTestId('projection-reminder')
+      expect(reminder).toHaveAttribute('data-compact', 'true')
+      expect(reminder).toHaveStyle({ display: 'flex', flexDirection: 'column' })
+      expect(reminder.style.gridTemplateColumns).toBe('')
+      expect(screen.getByTestId('projection-warning-cash-run')).toHaveStyle({ flexWrap: 'wrap' })
+      expect(screen.getByTestId('projection-warning-noHistory').style.gridTemplateColumns).toBe('')
+    })
+
+    it('puts Plan · Actual on its own full-width line that can wrap', () => {
+      renderCard(makeProjection())
+      expect(screen.getByTestId('projection-month-row-variable')).toHaveStyle({ flexWrap: 'wrap' })
+      const sub = within(screen.getByTestId('projection-month-row-variable')).getByTestId('projection-month-plan-actual')
+      expect(sub).toHaveStyle({ flexBasis: '100%', whiteSpace: 'normal', textAlign: 'right' })
+    })
+  })
 })

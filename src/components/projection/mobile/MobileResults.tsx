@@ -3,7 +3,7 @@ import type { ProjectionResult } from 'firefly-cashflow-engine'
 import type { UseProjectionResult } from '../../../hooks/useProjection'
 import { accountNeedsOf } from '../../../lib/projection-needs'
 import type { ExpandKey } from '../../../lib/projection-rows'
-import { hasUrgentReminder, warningsCount } from '../../../lib/projection-warnings'
+import { hasUrgentReminder, warningsCount, warningsSummary } from '../../../lib/projection-warnings'
 import type { OtherBreakdownSelection } from '../OtherBreakdownDrawer'
 import { ProjectionChart } from '../ProjectionChart'
 import { AccountNeedsSection, BalanceNotes, IncomeReferenceNote, NotesBlock, ProjectionLegend, ProjectionMeta, ScenarioStrip } from '../sections'
@@ -83,11 +83,11 @@ export function MobileResults({
         </Fold>
       )}
       <Fold title="Legend" testId="projection-fold-legend">
-        <ProjectionLegend />
+        <ProjectionLegend compact />
       </Fold>
       {hasBalanceNotes && (
         <Fold title="Balance notes" testId="projection-fold-balance">
-          <BalanceNotes result={result} />
+          <BalanceNotes result={result} month={selectedMonth} />
         </Fold>
       )}
       {needs > 0 && (
@@ -96,8 +96,8 @@ export function MobileResults({
         </Fold>
       )}
       {warnings > 0 && (
-        <Fold title="Warnings" count={warnings} accent={hasUrgentReminder(result.reminders) ? '#f9ab00' : undefined} testId="projection-fold-warnings">
-          <WarningsSection result={result} fmt={fmt} onSelectMonth={onSelectMonth} startOpen />
+        <Fold title={`Warnings · ${warningsSummary(result, true)}`} accent={hasUrgentReminder(result.reminders) ? '#f9ab00' : undefined} testId="projection-fold-warnings">
+          <WarningsSection result={result} fmt={fmt} onSelectMonth={onSelectMonth} hideHeader compact />
         </Fold>
       )}
     </>

@@ -28,15 +28,15 @@ export function Fold({
     >
       <summary
         className="fold-summary"
-        style={{ fontSize: '12px', color: accent ?? '#9aa0a6', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', listStyle: 'none' }}
+        style={{ fontSize: '12px', color: accent ?? '#9aa0a6', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', gap: '8px', listStyle: 'none' }}
       >
-        <span>
+        <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {title}
           {count !== undefined ? ` · ${count}` : ''}
         </span>
-        <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+        <span aria-hidden="true" style={{ flexShrink: 0 }}>{open ? '▾' : '▸'}</span>
       </summary>
-      <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '10px' }}>{children}</div>
+      <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '10px', minWidth: 0 }}>{children}</div>
     </details>
   )
 }
