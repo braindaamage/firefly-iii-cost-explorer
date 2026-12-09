@@ -135,3 +135,8 @@ export function rowCellText(row: TableRow, v: number, fmt: (n: number) => string
     v === 0 && row.kind !== 'net' && row.kind !== 'balance' && row.kind !== 'minBeforeIncome' && row.kind !== 'cashBeforeIncome' && (!isAccount || isDetailKind(row))
   return zeroDash ? '–' : fmt(v)
 }
+
+export function isOutflowRow(row: TableRow): boolean {
+  return row.kind === 'outflow' || (row.groupKey !== undefined && row.groupKey !== 'income')
+}
+

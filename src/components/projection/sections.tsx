@@ -1,6 +1,8 @@
 import { Fragment, useState } from 'react'
 import type { ProjectionResult, ScopeNote } from 'firefly-cashflow-engine'
 import { formatCurrency } from '../../lib/format-currency'
+import { milestoneItems } from '../../lib/projection-milestones'
+import { accountNeedsOf } from '../../lib/projection-needs'
 import { columnLabels, monthLabel } from '../../lib/projection-rows'
 import { WarningChip } from '../ui/WarningChip'
 import { BALANCE_BG, buttonStyle, fontFamily, mutedStyle } from './shared'
@@ -229,17 +231,17 @@ export function BalanceNotes({ result }: { result: ProjectionResult }) {
 
 // ─── Account needs, warnings ───────────────────────────────────────────
 
-export function AccountNeedsSection({ result }: { result: ProjectionResult }) {
+export function AccountNeedsSection({ result, hideTitle = false }: { result: ProjectionResult; hideTitle?: boolean }) {
   const { code, decimalPlaces } = result.currency
   const shown = result.months.slice(0, 2)
-  const needs = result.accountNeeds.filter((n) => shown.includes(n.month))
+  const needs = accountNeedsOf(result)
   if (needs.length === 0) return null
   const byMonth = shown
     .map((m) => ({ month: m, items: needs.filter((n) => n.month === m) }))
     .filter((g) => g.items.length > 0)
   return (
     <section aria-label="Account needs" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-      <div style={{ ...mutedStyle, fontWeight: 500 }}>Account needs</div>
+      {!hideTitle && <div style={{ ...mutedStyle, fontWeight: 500 }}>Account needs</div>}
       {byMonth.map((g) => (
         <div key={g.month} style={{ fontSize: '13px', color: '#e8eaed' }}>
           <div style={{ color: '#9aa0a6', marginBottom: '2px' }}>{monthLabel(g.month)}</div>
@@ -263,7 +265,7 @@ export function AccountNeedsSection({ result }: { result: ProjectionResult }) {
 
 
 /** Notes of the scenario chain (most general first), read-only: they are edited through the MCP. */
-export function NotesBlock({ notes }: { notes: ScopeNote[] }) {
+export function NotesBlock({ notes, hideTitle = false }: { notes: ScopeNote[]; hideTitle?: boolean }) {
   if (notes.length === 0) return null
   return (
     <section
@@ -279,7 +281,7 @@ export function NotesBlock({ notes }: { notes: ScopeNote[] }) {
         padding: '6px 10px',
       }}
     >
-      <span style={{ color: '#e8eaed', fontWeight: 500 }}>Notes</span>
+      {!hideTitle && <span style={{ color: '#e8eaed', fontWeight: 500 }}>Notes</span>}
       {notes.map((n) => (
         <div key={n.scopeId} data-testid="projection-note" style={{ whiteSpace: 'pre-wrap' }}>
           <strong style={{ color: '#e8eaed' }}>{n.scopeName}</strong>: {n.text}
@@ -290,34 +292,8 @@ export function NotesBlock({ notes }: { notes: ScopeNote[] }) {
 }
 
 export function MilestonesList({ result, fmt }: { result: ProjectionResult; fmt: (n: number) => string }) {
-  const m = result.milestones as ProjectionResult['milestones'] | undefined
-  if (!m) return null
-  const last = result.months[result.months.length - 1]
-  const red = '#f28b82'
-  const items: { key: string; label: string; value: string; color?: string }[] = []
-  for (const d of m.debts) {
-    items.push({
-      key: `debt-${d.id}`,
-      label: d.label,
-      value: d.beyondHorizon || !d.payoffMonth ? `beyond ${monthLabel(last)}` : monthLabel(d.payoffMonth),
-    })
-  }
-  items.push(
-    m.cashPositiveFrom
-      ? { key: 'cash', label: 'Cash ≥ 0 from', value: monthLabel(m.cashPositiveFrom) }
-      : { key: 'cash', label: 'Cash ≥ 0 from', value: 'not within horizon', color: red },
-  )
-  items.push({
-    key: 'worst',
-    label: 'Worst cash before income',
-    value: `${fmt(m.worstCash.value)} (${monthLabel(m.worstCash.month)})`,
-    color: m.worstCash.value < 0 ? red : undefined,
-  })
-  items.push({
-    key: 'savings',
-    label: 'Avg surplus after debts',
-    value: m.savings ? `+${fmt(m.savings.monthlyAverage)}/mo (${m.savings.months} mo)` : 'no debt-free months in horizon',
-  })
+  const items = milestoneItems(result, fmt)
+  if (!items) return null
   return (
     <section data-testid="projection-milestones" aria-label="Milestones" style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
       <div style={{ ...mutedStyle, fontWeight: 500 }}>Milestones</div>

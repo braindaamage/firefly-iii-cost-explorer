@@ -11,15 +11,17 @@ import {
   SELECTED_BORDER,
   fontFamily,
   isDetailKind,
+  isOutflowRow,
   isNegativeBalance,
   rowCellText,
   rowCellTitle,
   valueCellStyle,
 } from './shared'
 import type { OtherBreakdownSelection } from './OtherBreakdownDrawer'
+import { centerInScroller } from './scroll'
 
 /** Label of a budget group row: a discreet «presupuesto» tag and, when it has rollover, a small note (already in the plan). */
-function BudgetTag({ budget, fmt }: { budget: NonNullable<TableRow['budget']>; fmt: (n: number) => string }) {
+export function BudgetTag({ budget, fmt }: { budget: NonNullable<TableRow['budget']>; fmt: (n: number) => string }) {
   return (
     <>
       <span
@@ -37,10 +39,6 @@ function BudgetTag({ budget, fmt }: { budget: NonNullable<TableRow['budget']>; f
   )
 }
 
-
-function isOutflowRow(row: TableRow): boolean {
-  return row.kind === 'outflow' || (row.groupKey !== undefined && row.groupKey !== 'income')
-}
 
 /** Plan or Actual cell of the current month; Actual turns red when an outflow row exceeds its plan. */
 function PlanActualCell({
@@ -105,8 +103,7 @@ export function ProjectionTable({
   // Bring the highlighted column into view inside the horizontally scrolling container.
   useEffect(() => {
     if (selectedMonth === null) return
-    const th = scrollRef.current?.querySelector<HTMLElement>('thead th[data-selected="true"]')
-    th?.scrollIntoView?.({ inline: 'center', block: 'nearest' })
+    centerInScroller(scrollRef.current, scrollRef.current?.querySelector<HTMLElement>('thead th[data-selected="true"]'))
   }, [selectedMonth])
   const isSel = (i: number) => selectedMonth === i
   const rows = useMemo(() => buildTableRows(result, expanded), [result, expanded])

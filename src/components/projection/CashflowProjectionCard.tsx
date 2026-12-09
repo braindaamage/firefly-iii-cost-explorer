@@ -10,6 +10,8 @@ import { GearIcon, HorizonInput, Segmented } from './controls'
 import { OtherBreakdownDrawer } from './OtherBreakdownDrawer'
 import type { OtherBreakdownSelection } from './OtherBreakdownDrawer'
 import { ProjectionSettingsPanel } from './ProjectionSettingsPanel'
+import { MobileControls } from './mobile/MobileControls'
+import { MobileResults } from './mobile/MobileResults'
 import { ProjectionChart } from './ProjectionChart'
 import { ProjectionSkeleton } from './ProjectionSkeleton'
 import { ProjectionTable } from './ProjectionTable'
@@ -78,75 +80,85 @@ export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowP
   const rates = meta ? Object.entries(meta.ratesUsed) : []
 
   return (
-    <div style={{ ...panelStyle, padding: compact ? '14px' : '20px' }} data-testid="cashflow-projection-card">
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-        <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 500, color: '#e8eaed', fontFamily, flex: '1 1 auto' }}>
-          Cash flow projection
-        </h2>
-        <div style={{ ...mutedStyle, display: 'flex', alignItems: 'center', gap: '6px' }}>
-          Horizon (months)
-          <Segmented
-            label="Horizon presets"
-            options={HORIZON_PRESETS}
-            value={projection.horizonMonths}
-            onChange={projection.setHorizonMonths}
-          />
-          <HorizonInput value={projection.horizonMonths} onChange={projection.setHorizonMonths} />
-        </div>
-        <label style={{ ...mutedStyle, display: 'flex', alignItems: 'center', gap: '6px' }}>
-          Scenario
-          <select
-            aria-label="Scenario"
-            value={projection.scenario}
-            onChange={(e) => projection.setScenario(e.target.value)}
-            style={{ ...buttonStyle, backgroundColor: '#1e1e1e' }}
+    <div style={{ ...panelStyle, padding: compact ? '14px' : '20px', gap: compact ? '12px' : '16px' }} data-testid="cashflow-projection-card">
+      {compact ? (
+        <MobileControls
+          projection={projection}
+          hasResult={!!result}
+          showSettings={showSettings}
+          onToggleSettings={() => void toggleSettings()}
+          onExport={() => result && exportProjectionCSV(result, expanded, projection.scenario)}
+        />
+      ) : (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 500, color: '#e8eaed', fontFamily, flex: '1 1 auto' }}>
+            Cash flow projection
+          </h2>
+          <div style={{ ...mutedStyle, display: 'flex', alignItems: 'center', gap: '6px' }}>
+            Horizon (months)
+            <Segmented
+              label="Horizon presets"
+              options={HORIZON_PRESETS}
+              value={projection.horizonMonths}
+              onChange={projection.setHorizonMonths}
+            />
+            <HorizonInput value={projection.horizonMonths} onChange={projection.setHorizonMonths} />
+          </div>
+          <label style={{ ...mutedStyle, display: 'flex', alignItems: 'center', gap: '6px' }}>
+            Scenario
+            <select
+              aria-label="Scenario"
+              value={projection.scenario}
+              onChange={(e) => projection.setScenario(e.target.value)}
+              style={{ ...buttonStyle, backgroundColor: '#1e1e1e' }}
+            >
+              <option value="base">Base</option>
+              {projection.scenarios.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div style={{ ...mutedStyle, display: 'flex', alignItems: 'center', gap: '6px' }}>
+            Range
+            <Segmented label="Range mode" options={RANGE_MODES} value={projection.rangeMode} onChange={projection.setRangeMode} />
+          </div>
+          <button
+            type="button"
+            aria-label="Open projection settings"
+            aria-expanded={showSettings}
+            disabled={!configReady}
+            title={
+              configReady
+                ? undefined
+                : configError
+                  ? `Settings unavailable: the stored configuration could not be loaded (${configError.message})`
+                  : 'Settings unavailable until the stored configuration is loaded'
+            }
+            onClick={() => void toggleSettings()}
+            style={{
+              background: 'none',
+              border: 'none',
+              cursor: configReady ? 'pointer' : 'not-allowed',
+              opacity: configReady ? 1 : 0.4,
+              color: '#9aa0a6',
+              padding: 0,
+              display: 'flex',
+            }}
           >
-            <option value="base">Base</option>
-            {projection.scenarios.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div style={{ ...mutedStyle, display: 'flex', alignItems: 'center', gap: '6px' }}>
-          Range
-          <Segmented label="Range mode" options={RANGE_MODES} value={projection.rangeMode} onChange={projection.setRangeMode} />
+            <GearIcon />
+          </button>
+          <button
+            type="button"
+            disabled={!result}
+            onClick={() => result && exportProjectionCSV(result, expanded, projection.scenario)}
+            style={{ ...buttonStyle, opacity: result ? 1 : 0.5 }}
+          >
+            Export CSV
+          </button>
         </div>
-        <button
-          type="button"
-          aria-label="Open projection settings"
-          aria-expanded={showSettings}
-          disabled={!configReady}
-          title={
-            configReady
-              ? undefined
-              : configError
-                ? `Settings unavailable: the stored configuration could not be loaded (${configError.message})`
-                : 'Settings unavailable until the stored configuration is loaded'
-          }
-          onClick={() => void toggleSettings()}
-          style={{
-            background: 'none',
-            border: 'none',
-            cursor: configReady ? 'pointer' : 'not-allowed',
-            opacity: configReady ? 1 : 0.4,
-            color: '#9aa0a6',
-            padding: 0,
-            display: 'flex',
-          }}
-        >
-          <GearIcon />
-        </button>
-        <button
-          type="button"
-          disabled={!result}
-          onClick={() => result && exportProjectionCSV(result, expanded, projection.scenario)}
-          style={{ ...buttonStyle, opacity: result ? 1 : 0.5 }}
-        >
-          Export CSV
-        </button>
-      </div>
+      )}
 
       {showSettings && panelConfig && (
         <ProjectionSettingsPanel
@@ -188,42 +200,66 @@ export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowP
 
       {status === 'ok' && result && meta && fmt && (
         <>
-          <div data-testid="projection-meta" style={{ ...mutedStyle, display: 'flex', flexWrap: 'wrap', gap: '4px 16px' }}>
-            <span>
-              History: {meta.historyRange.from}–{meta.historyRange.to} ({meta.historyMonthsUsed} month
-              {meta.historyMonthsUsed === 1 ? '' : 's'})
-            </span>
-            <span>
-              Rates:{' '}
-              {rates.length === 0
-                ? 'none needed'
-                : rates.map(([c, r]) => `${c} ×${r.factor.toPrecision(4)} (${r.date ?? 'override'})`).join(', ')}
-            </span>
-            <span>Starting balance: {fmt(result.startingBalance)}</span>
-          </div>
+          {compact && activeMonth !== null ? (
+            <MobileResults
+              projection={projection}
+              result={result}
+              fmt={fmt}
+              expanded={expanded}
+              onToggle={toggle}
+              onSelectCategory={setSelection}
+              selectedMonth={activeMonth}
+              onSelectMonth={selectMonth}
+            />
+          ) : (
+            <>
+              <div data-testid="projection-meta" style={{ ...mutedStyle, display: 'flex', flexWrap: 'wrap', gap: '4px 16px' }}>
+                <span>
+                  History: {meta.historyRange.from}–{meta.historyRange.to} ({meta.historyMonthsUsed} month
+                  {meta.historyMonthsUsed === 1 ? '' : 's'})
+                </span>
+                <span>
+                  Rates:{' '}
+                  {rates.length === 0
+                    ? 'none needed'
+                    : rates.map(([c, r]) => `${c} ×${r.factor.toPrecision(4)} (${r.date ?? 'override'})`).join(', ')}
+                </span>
+                <span>Starting balance: {fmt(result.startingBalance)}</span>
+              </div>
 
-          {projection.scenarioInfo && (
-            <div
-              data-testid="projection-scenario"
-              style={{
-                ...mutedStyle,
-                color: '#fdd663',
-                borderLeft: '3px solid #fbbc04',
-                backgroundColor: 'rgba(251, 188, 4, 0.08)',
-                padding: '6px 10px',
-              }}
-            >
-              Scenario: {projection.scenarioInfo.name} · based on {projection.scenarioInfo.basedOn} ·{' '}
-              {projection.scenarioInfo.changes} changes
-            </div>
+              {projection.scenarioInfo && (
+                <div
+                  data-testid="projection-scenario"
+                  style={{
+                    ...mutedStyle,
+                    color: '#fdd663',
+                    borderLeft: '3px solid #fbbc04',
+                    backgroundColor: 'rgba(251, 188, 4, 0.08)',
+                    padding: '6px 10px',
+                  }}
+                >
+                  Scenario: {projection.scenarioInfo.name} · based on {projection.scenarioInfo.basedOn} ·{' '}
+                  {projection.scenarioInfo.changes} changes
+                </div>
+              )}
+
+              <NotesBlock notes={result.notes} />
+
+              <MilestonesList result={result} fmt={fmt} />
+
+              <ProjectionChart result={result} selectedMonth={activeMonth} onSelectMonth={selectMonth} height={compact ? 170 : 200} />
+              <ProjectionTable result={result} expanded={expanded} onToggle={toggle} onSelectCategory={setSelection} selectedMonth={activeMonth} />
+              <ProjectionLegend />
+
+              {result.incomeReference !== null && result.warnings.some((w) => w.code === 'noIncome') && (
+                <div style={mutedStyle}>Reference monthly income from history: {fmt(result.incomeReference)}</div>
+              )}
+
+              <BalanceNotes result={result} />
+              <AccountNeedsSection result={result} />
+              <WarningsSection result={result} fmt={fmt} />
+            </>
           )}
-
-          <NotesBlock notes={result.notes} />
-
-          <MilestonesList result={result} fmt={fmt} />
-
-          <ProjectionChart result={result} selectedMonth={activeMonth} onSelectMonth={selectMonth} height={compact ? 170 : 200} />
-          <ProjectionTable result={result} expanded={expanded} onToggle={toggle} onSelectCategory={setSelection} selectedMonth={activeMonth} />
           <OtherBreakdownDrawer
             selection={selection}
             monthLabel={monthLabel(result.months[0])}
@@ -232,15 +268,6 @@ export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowP
             primaryDecimals={result.currency.decimalPlaces}
             onClose={() => setSelection(null)}
           />
-          <ProjectionLegend />
-
-          {result.incomeReference !== null && result.warnings.some((w) => w.code === 'noIncome') && (
-            <div style={mutedStyle}>Reference monthly income from history: {fmt(result.incomeReference)}</div>
-          )}
-
-          <BalanceNotes result={result} />
-          <AccountNeedsSection result={result} />
-          <WarningsSection result={result} fmt={fmt} />
         </>
       )}
     </div>
