@@ -126,6 +126,8 @@ export function ProjectionTable({
     whiteSpace: 'nowrap',
     minWidth: '170px',
     borderRight: '1px solid #3c4043',
+    // With border-collapse the border scrolls away from a sticky cell: the shadow keeps the divider visible.
+    boxShadow: 'inset -1px 0 0 #3c4043',
   }
 
   return (
