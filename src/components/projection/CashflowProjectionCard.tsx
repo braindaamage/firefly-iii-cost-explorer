@@ -10,6 +10,7 @@ import { GearIcon, HorizonInput, Segmented } from './controls'
 import { OtherBreakdownDrawer } from './OtherBreakdownDrawer'
 import type { OtherBreakdownSelection } from './OtherBreakdownDrawer'
 import { ProjectionSettingsPanel } from './ProjectionSettingsPanel'
+import { ProjectionSkeleton } from './ProjectionSkeleton'
 import { ProjectionTable } from './ProjectionTable'
 import { AccountNeedsSection, BalanceNotes, MilestonesList, NotesBlock, ProjectionLegend } from './sections'
 import { HORIZON_PRESETS, RANGE_MODES, buttonStyle, fontFamily, mutedStyle } from './shared'
@@ -30,16 +31,6 @@ const panelStyle: React.CSSProperties = {
   flexDirection: 'column',
   gap: '16px',
   fontFamily,
-}
-
-function Skeleton() {
-  return (
-    <div data-testid="projection-skeleton" aria-busy="true" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-      {[0, 1, 2, 3, 4].map((i) => (
-        <div key={i} style={{ height: '20px', borderRadius: '4px', backgroundColor: '#2a2a2a', width: `${100 - i * 8}%` }} />
-      ))}
-    </div>
-  )
 }
 
 export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowProjectionCardProps) {
@@ -161,7 +152,7 @@ export function CashflowProjectionCard({ projection, baseUrl, token }: CashflowP
         />
       )}
 
-      {status === 'loading' && <Skeleton />}
+      {status === 'loading' && <ProjectionSkeleton mobile={compact} />}
 
       {status === 'error' && (
         <div
