@@ -51,3 +51,8 @@ input::placeholder {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.4; }
 }
+
+/* Folds of the mobile projection card: hide the native disclosure marker (Safari still draws it with list-style:none) */
+.fold-summary::-webkit-details-marker {
+  display: none;
+}

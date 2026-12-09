@@ -39,11 +39,47 @@ const rowStyle: React.CSSProperties = {
   alignItems: 'baseline',
 }
 
-function RunRows({ runs, testId, fmt, withAccounts }: { runs: NegativeRun[]; testId: string; fmt: (n: number) => string; withAccounts: boolean }) {
+/** Props that make a row select its month when tapped (mobile); none when it has no month or no handler. */
+function selectProps(index: number, onSelectMonth: ((i: number) => void) | undefined): React.HTMLAttributes<HTMLElement> {
+  if (!onSelectMonth || index < 0) return {}
+  return {
+    role: 'button',
+    tabIndex: 0,
+    onClick: () => onSelectMonth(index),
+    onKeyDown: (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault()
+        onSelectMonth(index)
+      }
+    },
+  }
+}
+
+function RunRows({
+  runs,
+  testId,
+  fmt,
+  withAccounts,
+  months,
+  onSelectMonth,
+}: {
+  runs: NegativeRun[]
+  testId: string
+  fmt: (n: number) => string
+  withAccounts: boolean
+  months: string[]
+  onSelectMonth?: (index: number) => void
+}) {
   return (
     <>
       {runs.map((r) => (
-        <div key={r.from} data-testid={testId} title={r.messages.join('\n') || undefined} style={{ ...rowStyle, cursor: r.messages.length ? 'help' : 'default' }}>
+        <div
+          key={r.from}
+          data-testid={testId}
+          title={r.messages.join('\n') || undefined}
+          {...selectProps(months.indexOf(r.from), onSelectMonth)}
+          style={{ ...rowStyle, cursor: onSelectMonth ? 'pointer' : r.messages.length ? 'help' : 'default' }}
+        >
           <span style={{ color: '#e8eaed' }}>{period(r)}</span>
           <span style={{ color: RED, fontVariantNumeric: 'tabular-nums' }}>
             {fmt(r.worst)}
@@ -92,8 +128,20 @@ function RemindersGroup({ reminders, fmt }: { reminders: ActiveReminder[]; fmt: 
   )
 }
 
-export function WarningsSection({ result, fmt }: { result: ProjectionResult; fmt: (n: number) => string }) {
-  const [open, setOpen] = useState(false)
+export function WarningsSection({
+  result,
+  fmt,
+  onSelectMonth,
+  startOpen = false,
+}: {
+  result: ProjectionResult
+  fmt: (n: number) => string
+  /** Mobile: tapping a warning that belongs to a month selects that month (index into `result.months`). */
+  onSelectMonth?: (index: number) => void
+  /** Mobile: the section sits inside its own fold, so the inner list starts open. */
+  startOpen?: boolean
+}) {
+  const [open, setOpen] = useState(startOpen)
   const cash = cashShortfallRuns(result)
   const total = totalBelowZeroRuns(result)
   const check = toCheckWarnings(result.warnings)
@@ -132,13 +180,13 @@ export function WarningsSection({ result, fmt }: { result: ProjectionResult; fmt
           {cash.length > 0 && (
             <div data-testid="projection-warnings-cash">
               <GroupHeader color={RED} title="Cash shortfall (debit money runs out before the salary)" />
-              <RunRows runs={cash} testId="projection-warning-cash-run" fmt={fmt} withAccounts />
+              <RunRows runs={cash} testId="projection-warning-cash-run" fmt={fmt} withAccounts months={result.months} onSelectMonth={onSelectMonth} />
             </div>
           )}
           {total.length > 0 && (
             <div data-testid="projection-warnings-total">
               <GroupHeader color={AMBER} title="Total balance below zero (cards included)" />
-              <RunRows runs={total} testId="projection-warning-total-run" fmt={fmt} withAccounts={false} />
+              <RunRows runs={total} testId="projection-warning-total-run" fmt={fmt} withAccounts={false} months={result.months} onSelectMonth={onSelectMonth} />
             </div>
           )}
           {check.length > 0 && (
@@ -149,7 +197,8 @@ export function WarningsSection({ result, fmt }: { result: ProjectionResult; fmt
                   key={warningMessage(w)}
                   data-testid={`projection-warning-${w.code}`}
                   title={[w.code, w.month, w.itemId].filter(Boolean).join(' · ')}
-                  style={{ ...rowStyle, gridTemplateColumns: 'minmax(70px, 110px) 1fr' }}
+                  {...selectProps(w.month ? result.months.indexOf(w.month) : -1, onSelectMonth)}
+                  style={{ ...rowStyle, gridTemplateColumns: 'minmax(70px, 110px) 1fr', cursor: onSelectMonth && w.month ? 'pointer' : undefined }}
                 >
                   <span style={{ color: GRAY }}>{w.month ? monthLabel(w.month) : ''}</span>
                   <span style={{ color: '#e8eaed' }}>{warningMessage(w)}</span>

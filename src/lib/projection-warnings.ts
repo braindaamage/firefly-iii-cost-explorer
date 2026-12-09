@@ -144,3 +144,13 @@ export function reminderWhen(r: ActiveReminder): string {
   if (r.daysLeft === 0) return 'today'
   return `in ${plural(r.daysLeft)}`
 }
+
+/** Number of items the warnings section can show (urgent reminders, reminders, shortfalls, below-zero runs and to-check warnings). */
+export function warningsCount(result: ProjectionResult): number {
+  return (
+    result.reminders.length +
+    cashShortfallRuns(result).length +
+    totalBelowZeroRuns(result).length +
+    toCheckWarnings(result.warnings).length
+  )
+}
