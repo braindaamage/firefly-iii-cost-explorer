@@ -248,7 +248,7 @@ export function WarningsSection({
           {!urgent && reminders.length > 0 && <RemindersGroup reminders={reminders} fmt={fmt} compact={compact} />}
           {cash.length + short.length > 0 && (
             <div data-testid="projection-warnings-cash">
-              <GroupHeader color={RED} title="Cash shortfall (debit money runs out before the salary)" />
+              <GroupHeader color={RED} title={cash.length > 0 ? 'Cash shortfall (debit money runs out before the salary)' : 'Cash shortfall (not enough money for a scheduled transfer)'} />
               <RunRows runs={cash} testId="projection-warning-cash-run" fmt={fmt} withAccounts months={result.months} onSelectMonth={onSelectMonth} compact={compact} />
               <TransferShortRows warnings={short} fmt={fmt} months={result.months} onSelectMonth={onSelectMonth} compact={compact} />
             </div>
