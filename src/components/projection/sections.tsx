@@ -74,6 +74,7 @@ export function ProjectionLegend({ compact = false }: { compact?: boolean }) {
 type TransferReason = NonNullable<ProjectionResult['accountBalances']>['transfers'][number]['reason']
 
 const REASON_GROUPS: { reason: TransferReason; label: string }[] = [
+  { reason: 'scheduled', label: 'Scheduled' },
   { reason: 'cardPayment', label: 'Card payments' },
   { reason: 'allocation', label: 'Allocation' },
   { reason: 'fund', label: 'To fund' },

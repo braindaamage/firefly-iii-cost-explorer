@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { ActiveReminder, ProjectionResult } from 'firefly-cashflow-engine'
+import type { ActiveReminder, ProjectionResult, Warning } from 'firefly-cashflow-engine'
 import { monthLabel } from '../../lib/projection-rows'
 import {
   cashShortfallRuns,
@@ -10,6 +10,7 @@ import {
   warningsSummary,
   toCheckWarnings,
   totalBelowZeroRuns,
+  transferShortWarnings,
 } from '../../lib/projection-warnings'
 import type { NegativeRun } from '../../lib/projection-warnings'
 
@@ -109,6 +110,40 @@ function RunRows({
   )
 }
 
+/** Scheduled transfers without enough money in the source account: same columns as a shortfall run. */
+function TransferShortRows({
+  warnings,
+  fmt,
+  months,
+  onSelectMonth,
+  compact = false,
+}: {
+  warnings: Warning[]
+  fmt: (n: number) => string
+  months: string[]
+  onSelectMonth?: (index: number) => void
+  compact?: boolean
+}) {
+  return (
+    <>
+      {warnings.map((w) => (
+        <div
+          key={w.message}
+          data-testid="projection-warning-transferShort"
+          title={[w.code, w.month, w.itemId].filter(Boolean).join(' · ')}
+          {...selectProps(w.month ? months.indexOf(w.month) : -1, onSelectMonth)}
+          data-compact={compact ? 'true' : undefined}
+          style={{ ...(compact ? { ...compactRowStyle, ...compactMetaStyle, flexDirection: 'row' as const } : rowStyle), cursor: onSelectMonth && w.month ? 'pointer' : 'default' }}
+        >
+          <span style={{ color: '#e8eaed' }}>{w.month ? monthLabel(w.month) : ''}</span>
+          <span style={{ color: RED, fontVariantNumeric: 'tabular-nums' }}>{w.amount !== undefined && fmt(-w.amount)}</span>
+          <span style={{ color: GRAY, minWidth: 0 }}>{warningMessage(w)}</span>
+        </div>
+      ))}
+    </>
+  )
+}
+
 function RemindersGroup({ reminders, fmt, compact = false }: { reminders: ActiveReminder[]; fmt: (n: number) => string; compact?: boolean }) {
   const reminderText = (r: ActiveReminder) => (
     <>
@@ -184,11 +219,12 @@ export function WarningsSection({
   const open = hideHeader || openState
   const cash = cashShortfallRuns(result)
   const total = totalBelowZeroRuns(result)
+  const short = transferShortWarnings(result.warnings)
   const check = toCheckWarnings(result.warnings)
   const reminders = result.reminders
   const urgent = hasUrgentReminder(reminders)
   // Urgent reminders are always visible; the rest fold with the other warnings.
-  const folded = cash.length + total.length + check.length + (urgent ? 0 : reminders.length)
+  const folded = cash.length + short.length + total.length + check.length + (urgent ? 0 : reminders.length)
   if (folded + (urgent ? reminders.length : 0) === 0) return null
 
   const summary = warningsSummary(result)
@@ -210,10 +246,11 @@ export function WarningsSection({
       {open && folded > 0 && (
         <div data-testid="projection-warnings-body" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {!urgent && reminders.length > 0 && <RemindersGroup reminders={reminders} fmt={fmt} compact={compact} />}
-          {cash.length > 0 && (
+          {cash.length + short.length > 0 && (
             <div data-testid="projection-warnings-cash">
-              <GroupHeader color={RED} title="Cash shortfall (debit money runs out before the salary)" />
+              <GroupHeader color={RED} title={cash.length > 0 ? 'Cash shortfall (debit money runs out before the salary)' : 'Cash shortfall (not enough money for a scheduled transfer)'} />
               <RunRows runs={cash} testId="projection-warning-cash-run" fmt={fmt} withAccounts months={result.months} onSelectMonth={onSelectMonth} compact={compact} />
+              <TransferShortRows warnings={short} fmt={fmt} months={result.months} onSelectMonth={onSelectMonth} compact={compact} />
             </div>
           )}
           {total.length > 0 && (
