@@ -3,6 +3,8 @@ import { monthLabel } from './projection-rows'
 
 export const CASH_CODES = ['shortCashBeforeIncome', 'insufficientFunds']
 export const TOTAL_CODES = ['shortBeforeIncome', 'negativeBalance', 'negativeBalanceAtMax']
+/** Listed one by one in the cash shortfall group: an account can be short even when the total cash is not. */
+const TRANSFER_SHORT_CODE = 'transferShort'
 const DERIVED_CODES = new Set([...CASH_CODES, ...TOTAL_CODES, 'overdraft', 'topUpNeeded'])
 
 export interface NegativeRun {
@@ -112,13 +114,18 @@ export function warningMessage(w: Warning): string {
   }
 }
 
-/** Warnings not covered by the two derived groups, deduped by message. */
+/** Scheduled transfers whose source account does not have enough money, deduped by message. */
+export function transferShortWarnings(warnings: Warning[]): Warning[] {
+  return [...new Map(warnings.filter((w) => w.code === TRANSFER_SHORT_CODE).map((w) => [w.message, w])).values()]
+}
+
+/** Warnings not covered by the cash shortfall and below-zero groups, deduped by message. */
 export function toCheckWarnings(warnings: Warning[]): Warning[] {
   const seen = new Set<string>()
   const out: Warning[] = []
   for (const w of warnings) {
     const text = warningMessage(w)
-    if (DERIVED_CODES.has(w.code) || seen.has(text)) continue
+    if (DERIVED_CODES.has(w.code) || w.code === TRANSFER_SHORT_CODE || seen.has(text)) continue
     seen.add(text)
     out.push(w)
   }
@@ -150,6 +157,7 @@ export function warningsCount(result: ProjectionResult): number {
   return (
     result.reminders.length +
     cashShortfallRuns(result).length +
+    transferShortWarnings(result.warnings).length +
     totalBelowZeroRuns(result).length +
     toCheckWarnings(result.warnings).length
   )
@@ -157,7 +165,7 @@ export function warningsCount(result: ProjectionResult): number {
 
 /** «1 reminder · 2 cash shortfalls · …»; the urgent reminders are left out when they are shown apart (desktop), kept in when everything shares one list. */
 export function warningsSummary(result: ProjectionResult, includeUrgent = false): string {
-  const cash = cashShortfallRuns(result).length
+  const cash = cashShortfallRuns(result).length + transferShortWarnings(result.warnings).length
   const total = totalBelowZeroRuns(result).length
   const check = toCheckWarnings(result.warnings).length
   const reminders = result.reminders.length
